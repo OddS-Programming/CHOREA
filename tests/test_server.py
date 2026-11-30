@@ -1166,6 +1166,24 @@ def test_track_video_url_round_trip(server) -> None:
     assert library.track(1)["video_url"] == "https://youtu.be/dQw4w9WgXcQ"
 
 
+def test_video_offset_is_saved_and_clamped(server) -> None:
+    running, library, _track = server
+
+    _post(
+        running,
+        "/api/tracks/1",
+        {"video_url": "https://youtu.be/dQw4w9WgXcQ", "video_offset": 12.5},
+    )
+    assert library.track(1)["video_offset"] == 12.5
+
+    _post(
+        running,
+        "/api/tracks/1",
+        {"video_url": "https://youtu.be/dQw4w9WgXcQ", "video_offset": 5000},
+    )
+    assert library.track(1)["video_offset"] == 600
+
+
 def test_update_track_metadata(server) -> None:
     from choreia.core import inspect_file
 

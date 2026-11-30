@@ -376,11 +376,12 @@ def test_video_url_is_saved_and_survives_reopen(tmp_path: Path) -> None:
     track_id = library.upsert_track(path="C:/m/a.mp3", title="A")
     assert library.track(track_id)["video_url"] == ""
 
-    library.set_video_url(track_id, " https://youtu.be/dQw4w9WgXcQ ")
+    library.set_video_url(track_id, " https://youtu.be/dQw4w9WgXcQ ", 12.5)
     library.close()
 
     reopened = Library(database)
     assert reopened.track(track_id)["video_url"] == "https://youtu.be/dQw4w9WgXcQ"
+    assert reopened.track(track_id)["video_offset"] == 12.5
     reopened.close()
 
 

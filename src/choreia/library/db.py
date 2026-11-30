@@ -28,6 +28,7 @@ TRACK_COLUMNS = (
     "mtime",
     "cover_hash",
     "video_url",
+    "video_offset",
 )
 
 SORTS = {
@@ -68,6 +69,7 @@ CREATE TABLE IF NOT EXISTS tracks (
     mtime REAL NOT NULL DEFAULT 0,
     cover_hash TEXT,
     video_url TEXT NOT NULL DEFAULT '',
+    video_offset REAL NOT NULL DEFAULT 0,
     added_at REAL NOT NULL,
     play_count INTEGER NOT NULL DEFAULT 0,
     last_played REAL
@@ -147,6 +149,10 @@ class Library:
                 self._conn.execute(
                     "ALTER TABLE tracks ADD COLUMN video_url TEXT NOT NULL DEFAULT ''"
                 )
+            if "video_offset" not in columns:
+                self._conn.execute(
+                    "ALTER TABLE tracks ADD COLUMN video_offset REAL NOT NULL DEFAULT 0"
+                )
             self._conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
             self._conn.commit()
 
@@ -167,7 +173,7 @@ class Library:
             raise ValueError("path is required")
         for numeric in ("track_no", "disc_no"):
             row[numeric] = int(row[numeric]) if row[numeric] not in (None, "") else None
-        for numeric in ("duration", "bitrate", "sample_rate", "channels", "size", "mtime"):
+        for numeric in ("duration", "bitrate", "sample_rate", "channels", "size", "mtime", "video_offset"):
             row[numeric] = float(row[numeric] or 0)
         row["folder_id"] = int(row["folder_id"]) if row["folder_id"] is not None else None
         for text in ("title", "artist", "album", "album_artist", "year", "genre", "cover_hash", "video_url"):
@@ -175,7 +181,7 @@ class Library:
 
         columns = ["path", "folder_id", "title", "artist", "album", "album_artist",
                    "track_no", "disc_no", "year", "genre", "duration", "bitrate",
-                   "sample_rate", "channels", "size", "mtime", "cover_hash", "video_url"]
+                   "sample_rate", "channels", "size", "mtime", "cover_hash", "video_url", "video_offset"]
         placeholders = ", ".join("?" for _ in columns)
         updates = ", ".join(f"{column}=excluded.{column}" for column in columns if column != "path")
         sql = (
@@ -497,10 +503,11 @@ class Library:
             row = self._conn.execute("SELECT * FROM lyrics WHERE track_id=?", (track_id,)).fetchone()
         return dict(row) if row else None
 
-    def set_video_url(self, track_id: int, url: str) -> None:
+    def set_video_url(self, track_id: int, url: str, offset: float = 0.0) -> None:
         with self._lock:
             self._conn.execute(
-                "UPDATE tracks SET video_url=? WHERE id=?", (url.strip(), track_id)
+                "UPDATE tracks SET video_url=?, video_offset=? WHERE id=?",
+                (url.strip(), float(offset or 0), track_id),
             )
             self._conn.commit()
 

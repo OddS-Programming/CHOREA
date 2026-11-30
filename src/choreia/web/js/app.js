@@ -564,7 +564,7 @@ async function setVideoFromPrompt() {
   const url = await askText("Клип YouTube", track.video_url || "", "Вставьте ссылку на видео");
   if (url === null) return;
   try {
-    await API.post(`tracks/${id}`, { video_url: url.trim() });
+    await API.post(`tracks/${id}`, { video_url: url.trim(), video_offset: track.video_offset || 0 });
     await loadTracks();
     await refreshPlayingTrack();
     toast(url.trim() ? "Клип привязан к треку" : "Клип убран");
@@ -596,6 +596,7 @@ function youtubeId(url) {
 
 function setNowVideo(track) {
   if (!el.npVideo) return;
+  currentVideoOffset = Number(track ? track.video_offset : 0) || 0;
   const id = youtubeId(track ? track.video_url : "");
   if (!id) {
     el.npVideo.hidden = true;
@@ -607,10 +608,14 @@ function setNowVideo(track) {
   if (existing && existing.dataset.videoId === id) {
     el.npVideo.hidden = false;
     el.nowplaying.classList.add("has-video");
+    if (Math.abs(Number(existing.dataset.offset || 0) - currentVideoOffset) > 0.01) {
+      existing.dataset.offset = String(currentVideoOffset);
+      seekVideoToAudio();
+    }
     return;
   }
   el.npVideo.innerHTML = `
-    <iframe data-video-id="${id}"
+    <iframe data-video-id="${id}" data-offset="${currentVideoOffset}"
       src="https://www.youtube.com/embed/${id}?autoplay=1&mute=1&loop=1&playlist=${id}&controls=0&modestbranding=1&rel=0&playsinline=1&autohide=1&showinfo=0&iv_load_policy=3&fs=0&disablekb=1&cc_load_policy=0&enablejsapi=1"
       allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"
       frameborder="0" title="Клип"></iframe>
@@ -620,7 +625,10 @@ function setNowVideo(track) {
   const frame = el.npVideo.querySelector("iframe");
   if (frame) {
     // The embed player needs a moment before it accepts commands.
-    const sync = () => videoCommand(el.audio.paused ? "pauseVideo" : "playVideo");
+    const sync = () => {
+      seekVideoToAudio();
+      videoCommand(el.audio.paused ? "pauseVideo" : "playVideo");
+    };
     frame.addEventListener("load", () => {
       setTimeout(sync, 800);
       setTimeout(sync, 1800);
@@ -629,13 +637,20 @@ function setNowVideo(track) {
   }
 }
 
-function videoCommand(func) {
+let currentVideoOffset = 0;
+
+function videoCommand(func, args = []) {
   const frame = el.npVideo ? el.npVideo.querySelector("iframe") : null;
   if (!frame || !frame.contentWindow) return;
   frame.contentWindow.postMessage(
-    JSON.stringify({ event: "command", func, args: [] }),
+    JSON.stringify({ event: "command", func, args }),
     "https://www.youtube.com"
   );
+}
+
+function seekVideoToAudio() {
+  const seconds = Math.max(0, (el.audio.currentTime || 0) + currentVideoOffset);
+  videoCommand("seekTo", [seconds, true]);
 }
 
 function ensureAudioGraph() {
@@ -1723,11 +1738,13 @@ const EDIT_FIELDS = [
   ["year", "Год"],
   ["genre", "Жанр"],
   ["video_url", "Клип YouTube"],
+  ["video_offset", "Сдвиг клипа, с"],
 ];
 
 function fieldValue(track, key) {
   if (key === "track") return track.track_no ?? "";
   if (key === "disc") return track.disc_no ?? "";
+  if (key === "video_offset") return track.video_offset ?? 0;
   return track[key] ?? "";
 }
 
@@ -2694,6 +2711,7 @@ el.audio.addEventListener("pause", () => videoCommand("pauseVideo"));
 el.audio.addEventListener("loadedmetadata", syncTransport);
 el.audio.addEventListener("durationchange", syncTransport);
 el.audio.addEventListener("timeupdate", syncTransport);
+el.audio.addEventListener("seeked", seekVideoToAudio);
 el.audio.addEventListener("ended", () => nextTrack(1));
 el.audio.addEventListener("error", () => toast("Не удалось воспроизвести файл"));
 

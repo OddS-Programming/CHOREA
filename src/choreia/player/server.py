@@ -1077,7 +1077,12 @@ class Handler(BaseHTTPRequestHandler):
             self._error(500, f"cannot write: {exc}")
             return
         if "video_url" in payload:
-            library.set_video_url(track_id, str(payload.get("video_url") or ""))
+            try:
+                offset = float(payload.get("video_offset") or 0)
+            except (TypeError, ValueError):
+                offset = 0.0
+            offset = max(-600.0, min(600.0, offset))
+            library.set_video_url(track_id, str(payload.get("video_url") or ""), offset)
             updated = library.track(track_id) or updated
 
         album_updated = 0
