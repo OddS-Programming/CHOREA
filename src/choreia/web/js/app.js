@@ -31,6 +31,7 @@ const state = {
   onlineFolder: "",
   onlineJobs: new Map(),
   onlineTimer: null,
+  hiddenClips: new Set(),
   lyricsSkipped: new Set(),
   askResolve: null,
   askMode: "text",
@@ -205,6 +206,9 @@ const ICONS = {
   "repeat-one": '<svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/><path d="M11 15h1.6v-4H11l-.9.9v.9h.9z"/></svg>',
   queue: '<svg viewBox="0 0 24 24"><path d="M4 6h11v2H4zm0 5h11v2H4zm0 5h7v2H4zm12-4v7l5-3.5z"/></svg>',
   more: '<svg viewBox="0 0 24 24"><path d="M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>',
+  film: '<svg viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v2h2V6H4zm0 4v2h2v-2H4zm0 4v2h2v-2H4zm16-8h-2v2h2V6zm0 4h-2v2h2v-2zm0 4h-2v2h2v-2zM8 6v12h8V6H8z"/></svg>',
+  "film-off": '<svg viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v2h2V6H4zm0 4v2h2v-2H4zm0 4v2h2v-2H4zm16-8h-2v2h2V6zm0 4h-2v2h2v-2zm0 4h-2v2h2v-2zM8 6v12h8V6H8z"/><path d="M3.3 2.3l18.4 18.4-1.4 1.4L1.9 3.7z"/></svg>',
+  edit: '<svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>',
   volume: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z"/></svg>',
   mute: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4zm12.6 3 2.4 2.4-1.4 1.4L15.2 13l-2.4 2.4-1.4-1.4L13.8 12l-2.4-2.4 1.4-1.4L15.2 11l2.4-2.4 1.4 1.4z"/></svg>',
   lyrics: '<svg viewBox="0 0 24 24"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h10v2H4z"/></svg>',
@@ -554,24 +558,23 @@ function closeNowPlaying() {
   el.nowplaying.classList.remove("has-video");
 }
 
-async function clearCurrentClip() {
+function saveHiddenClips() {
+  savePreference("ui.hiddenClips", JSON.stringify([...state.hiddenClips]));
+}
+
+function toggleCurrentClip() {
   const id = state.currentId;
   const track = id ? trackById(id) : null;
   if (!id || !track) return;
-  const agreed = await askConfirm(
-    "Выключить клип?",
-    "Ссылка на видео будет удалена у этого трека, фон вернётся к обложке."
-  );
-  if (!agreed) return;
-  try {
-    await API.post(`tracks/${id}`, { video_url: "", video_offset: 0 });
-    setNowVideo({ video_url: "", video_offset: 0 });
-    await loadTracks();
-    await refreshPlayingTrack();
-    toast("Клип выключен");
-  } catch (error) {
-    toast("Не удалось выключить клип");
+  if (!track.video_url) {
+    setVideoFromPrompt();
+    return;
   }
+  if (state.hiddenClips.has(id)) state.hiddenClips.delete(id);
+  else state.hiddenClips.add(id);
+  saveHiddenClips();
+  setNowVideo(track);
+  toast(state.hiddenClips.has(id) ? "Клип выключен" : "Клип включён");
 }
 
 function openNowMenu(anchor) {
@@ -579,30 +582,46 @@ function openNowMenu(anchor) {
   const track = trackById(state.currentId);
   const hasLyrics = lyricsHaveText();
   const hasVideo = Boolean(track && track.video_url);
+  const hidden = Boolean(track && state.hiddenClips.has(track.id));
+  const items = [
+    {
+      action: "lyrics",
+      icon: state.lyricsVisible ? "eye" : "eye-off",
+      title: state.lyricsVisible ? "Скрыть текст" : "Показать текст",
+      disabled: !hasLyrics,
+    },
+    { action: "lyrics-edit", icon: "lyrics", title: "Текст песни" },
+    {
+      action: "video",
+      icon: hidden ? "film-off" : "film",
+      title: hasVideo ? (hidden ? "Включить клип" : "Выключить клип") : "Привязать клип",
+    },
+    { action: "queue", icon: "queue", title: "Очередь" },
+    { action: "metadata", icon: "edit", title: "Изменить метаданные" },
+  ];
   const menu = document.createElement("div");
   menu.className = "menu np-menu";
-  menu.innerHTML = `
-    <button data-now="lyrics" ${hasLyrics ? "" : "disabled"}>${state.lyricsVisible ? "Скрыть текст" : "Показать текст"}</button>
-    <button data-now="lyrics-edit">Текст песни</button>
-    <button data-now="video">${hasVideo ? "Выключить клип" : "Привязать клип"}</button>
-    <button data-now="queue">Очередь</button>
-    <button data-now="metadata">Изменить метаданные</button>`;
+  menu.innerHTML = items
+    .map(
+      (item, index) =>
+        `<button data-now="${item.action}" title="${escapeHtml(item.title)}" style="--i:${index}" ${item.disabled ? "disabled" : ""}>${ICONS[item.icon] || ""}</button>`
+    )
+    .join("");
   const rect = anchor.getBoundingClientRect();
-  const width = 220;
-  menu.style.width = `${width}px`;
-  menu.style.left = `${Math.min(window.innerWidth - width - 12, Math.max(12, rect.left + rect.width / 2 - width / 2))}px`;
+  menu.style.left = "0px";
   menu.style.bottom = `${window.innerHeight - rect.top + 8}px`;
   document.body.appendChild(menu);
+  const width = menu.offsetWidth || 240;
+  menu.style.left = `${Math.min(window.innerWidth - width - 12, Math.max(12, rect.left + rect.width / 2 - width / 2))}px`;
   menu.addEventListener("click", async (event) => {
-    const action = event.target.closest("[data-now]")?.dataset.now;
-    if (!action) return;
+    const button = event.target.closest("[data-now]");
+    if (!button || button.disabled) return;
+    const action = button.dataset.now;
     closeMenu();
     if (action === "lyrics") toggleLyrics();
     else if (action === "lyrics-edit") openLyricsEditor();
-    else if (action === "video") {
-      if (hasVideo) await clearCurrentClip();
-      else await setVideoFromPrompt();
-    } else if (action === "queue") toggleQueue();
+    else if (action === "video") toggleCurrentClip();
+    else if (action === "queue") toggleQueue();
     else if (action === "metadata") openEditorFor([state.currentId]);
   });
 }
@@ -615,6 +634,7 @@ async function setVideoFromPrompt() {
   if (url === null) return;
   try {
     await API.post(`tracks/${id}`, { video_url: url.trim(), video_offset: track.video_offset || 0 });
+    if (state.hiddenClips.delete(id)) saveHiddenClips();
     await loadTracks();
     await refreshPlayingTrack();
     toast(url.trim() ? "Клип привязан к треку" : "Клип убран");
@@ -648,7 +668,8 @@ function setNowVideo(track) {
   if (!el.npVideo) return;
   currentVideoOffset = Number(track ? track.video_offset : 0) || 0;
   const id = youtubeId(track ? track.video_url : "");
-  if (!id) {
+  const hidden = Boolean(track && state.hiddenClips.has(track.id));
+  if (!id || hidden) {
     el.npVideo.hidden = true;
     el.npVideo.innerHTML = "";
     el.nowplaying.classList.remove("has-video");
@@ -2429,6 +2450,16 @@ async function loadPreferences() {
     if (prefs["ui.accent"]) state.accent = prefs["ui.accent"];
     if (prefs["ui.base"]) state.base = prefs["ui.base"];
     if (prefs["ui.downloadFolder"]) state.onlineFolder = prefs["ui.downloadFolder"];
+    if (prefs["ui.hiddenClips"]) {
+      try {
+        const saved = JSON.parse(prefs["ui.hiddenClips"]);
+        if (Array.isArray(saved)) {
+          state.hiddenClips = new Set(saved.filter((id) => Number.isInteger(id)));
+        }
+      } catch (error) {
+        /* a broken hidden list must not block startup */
+      }
+    }
     if (prefs["ui.queue"]) {
       try {
         const saved = JSON.parse(prefs["ui.queue"]);
