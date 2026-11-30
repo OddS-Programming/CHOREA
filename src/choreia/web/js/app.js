@@ -611,12 +611,31 @@ function setNowVideo(track) {
   }
   el.npVideo.innerHTML = `
     <iframe data-video-id="${id}"
-      src="https://www.youtube.com/embed/${id}?autoplay=1&mute=1&loop=1&playlist=${id}&controls=0&modestbranding=1&rel=0&playsinline=1&autohide=1&showinfo=0&iv_load_policy=3&fs=0&disablekb=1&cc_load_policy=0"
+      src="https://www.youtube.com/embed/${id}?autoplay=1&mute=1&loop=1&playlist=${id}&controls=0&modestbranding=1&rel=0&playsinline=1&autohide=1&showinfo=0&iv_load_policy=3&fs=0&disablekb=1&cc_load_policy=0&enablejsapi=1"
       allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"
       frameborder="0" title="Клип"></iframe>
     <div class="np-video-shade"></div>`;
   el.npVideo.hidden = false;
   el.nowplaying.classList.add("has-video");
+  const frame = el.npVideo.querySelector("iframe");
+  if (frame) {
+    // The embed player needs a moment before it accepts commands.
+    const sync = () => videoCommand(el.audio.paused ? "pauseVideo" : "playVideo");
+    frame.addEventListener("load", () => {
+      setTimeout(sync, 800);
+      setTimeout(sync, 1800);
+      sync();
+    });
+  }
+}
+
+function videoCommand(func) {
+  const frame = el.npVideo ? el.npVideo.querySelector("iframe") : null;
+  if (!frame || !frame.contentWindow) return;
+  frame.contentWindow.postMessage(
+    JSON.stringify({ event: "command", func, args: [] }),
+    "https://www.youtube.com"
+  );
 }
 
 function ensureAudioGraph() {
@@ -2670,6 +2689,8 @@ el.repeat.addEventListener("click", () => {
 
 el.audio.addEventListener("play", syncPlayIcon);
 el.audio.addEventListener("pause", syncPlayIcon);
+el.audio.addEventListener("play", () => videoCommand("playVideo"));
+el.audio.addEventListener("pause", () => videoCommand("pauseVideo"));
 el.audio.addEventListener("loadedmetadata", syncTransport);
 el.audio.addEventListener("durationchange", syncTransport);
 el.audio.addEventListener("timeupdate", syncTransport);
