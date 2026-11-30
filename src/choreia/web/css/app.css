@@ -97,6 +97,13 @@ html[data-accent="burgundy"] {
   --on-accent: #fff5f7;
 }
 
+html[data-accent="turquoise"] {
+  --accent: #0a9fc4;
+  --accent-soft: rgba(10, 159, 196, 0.16);
+  --accent-glow: rgba(10, 159, 196, 0.4);
+  --on-accent: #041a20;
+}
+
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
@@ -1158,6 +1165,7 @@ body.np-open .queue-panel { bottom: 0; }
 }
 .swatch[data-swatch="green"] { background: #22c55e; }
 .swatch[data-swatch="burgundy"] { background: #a42342; }
+.swatch[data-swatch="turquoise"] { background: #0a9fc4; }
 .swatch[data-swatch="blue"] {
   border-radius: 5px;
   background: linear-gradient(135deg, #12121b 0 55%, #f2f2f7 55% 100%);
