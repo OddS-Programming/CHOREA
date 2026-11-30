@@ -1166,6 +1166,78 @@ body.np-open .queue-panel { bottom: 0; }
 .swatch[data-swatch="green"] { background: #22c55e; }
 .swatch[data-swatch="burgundy"] { background: #a42342; }
 .swatch[data-swatch="turquoise"] { background: #0a9fc4; }
+.swatch-custom { background: #0a9fc4; }
+
+.accent-picker {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+
+.accent-wheel-wrap {
+  position: relative;
+  width: 180px;
+  height: 180px;
+  flex: none;
+}
+
+#accent-wheel {
+  display: block;
+  width: 180px;
+  height: 180px;
+  border-radius: 50%;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.accent-handle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.accent-side {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.accent-preview {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: #0a9fc4;
+}
+
+.accent-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--dim);
+  font-size: 12px;
+}
+
+.accent-field .settings-input { width: 100%; }
+.accent-slider { width: 100%; accent-color: var(--accent); }
+
+@media (max-width: 560px) {
+  .accent-picker { flex-direction: column; align-items: stretch; }
+  .accent-wheel-wrap { align-self: center; }
+}
 .swatch[data-swatch="blue"] {
   border-radius: 5px;
   background: linear-gradient(135deg, #12121b 0 55%, #f2f2f7 55% 100%);

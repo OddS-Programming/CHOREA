@@ -24,6 +24,7 @@ const state = {
   lyricsVisible: true,
   autoLyrics: true,
   accent: "green",
+  accentCustom: "",
   base: "blue",
   onlineResults: [],
   onlineQuery: "",
@@ -150,6 +151,13 @@ const el = {
   settingVersion: document.getElementById("setting-version"),
   settingsDone: document.getElementById("settings-done"),
   accentChoices: document.getElementById("accent-choices"),
+  accentPicker: document.getElementById("accent-picker"),
+  accentWheel: document.getElementById("accent-wheel"),
+  accentHandle: document.getElementById("accent-wheel-handle"),
+  accentValue: document.getElementById("accent-value"),
+  accentHex: document.getElementById("accent-hex"),
+  accentPreview: document.getElementById("accent-preview"),
+  accentCustomSwatch: document.getElementById("accent-custom-swatch"),
   baseChoices: document.getElementById("base-choices"),
   coverResults: document.getElementById("cover-results"),
   coverSave: document.getElementById("cover-save"),
@@ -1959,8 +1967,228 @@ function closeEditor() {
 }
 
 /* --------------------------------------------------------------- settings */
+const CUSTOM_ACCENT_FALLBACK = "#0a9fc4";
+const ACCENT_NAMES = new Set(["green", "burgundy", "turquoise", "custom"]);
+const accentPicker = {
+  hue: 190,
+  sat: 0.95,
+  val: 0.77,
+  dragging: false,
+  frame: 0,
+  saveTimer: 0,
+};
+
+function hexToRgb(value) {
+  const text = String(value || "").trim().replace(/^#/, "");
+  const full = text.length === 3 ? text.split("").map((part) => part + part).join("") : text;
+  if (!/^[0-9a-f]{6}$/i.test(full)) return null;
+  return [0, 2, 4].map((index) => parseInt(full.slice(index, index + 2), 16));
+}
+
+function rgbToHex(r, g, b) {
+  return `#${[r, g, b]
+    .map((value) => {
+      const channel = Math.max(0, Math.min(255, Math.round(value)));
+      return channel.toString(16).padStart(2, "0");
+    })
+    .join("")}`;
+}
+
+function rgbToHsv(r, g, b) {
+  const channelMax = Math.max(r, g, b);
+  const channelMin = Math.min(r, g, b);
+  const delta = channelMax - channelMin;
+  let hue = 0;
+  if (delta) {
+    if (channelMax === r) hue = ((g - b) / delta) % 6;
+    else if (channelMax === g) hue = (b - r) / delta + 2;
+    else hue = (r - g) / delta + 4;
+    hue *= 60;
+    if (hue < 0) hue += 360;
+  }
+  return {
+    h: hue,
+    s: channelMax ? delta / channelMax : 0,
+    v: channelMax / 255,
+  };
+}
+
+function hsvToRgb(h, s, v) {
+  const hue = ((h % 360) + 360) % 360;
+  const chroma = v * s;
+  const x = chroma * (1 - Math.abs(((hue / 60) % 2) - 1));
+  const m = v - chroma;
+  let rgb;
+  if (hue < 60) rgb = [chroma, x, 0];
+  else if (hue < 120) rgb = [x, chroma, 0];
+  else if (hue < 180) rgb = [0, chroma, x];
+  else if (hue < 240) rgb = [0, x, chroma];
+  else if (hue < 300) rgb = [x, 0, chroma];
+  else rgb = [chroma, 0, x];
+  return rgb.map((channel) => (channel + m) * 255);
+}
+
+function linearChannel(value) {
+  const channel = value / 255;
+  return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+}
+
+function relativeLuminance(rgb) {
+  const [r, g, b] = rgb;
+  return 0.2126 * linearChannel(r) + 0.7152 * linearChannel(g) + 0.0722 * linearChannel(b);
+}
+
+function contrastBetween(first, second) {
+  const high = Math.max(first, second);
+  const low = Math.min(first, second);
+  return (high + 0.05) / (low + 0.05);
+}
+
+function customAccentVars(value) {
+  const rgb = hexToRgb(value) || hexToRgb(CUSTOM_ACCENT_FALLBACK);
+  const [r, g, b] = rgb;
+  const luminance = relativeLuminance(rgb);
+  const dark = contrastBetween(luminance, relativeLuminance([4, 26, 32]));
+  const light = contrastBetween(luminance, 1);
+  return {
+    "--accent": rgbToHex(r, g, b),
+    "--accent-soft": `rgba(${r}, ${g}, ${b}, 0.16)`,
+    "--accent-glow": `rgba(${r}, ${g}, ${b}, 0.4)`,
+    "--on-accent": dark >= light ? "#041a20" : "#ffffff",
+  };
+}
+
+function applyCustomAccent(value) {
+  const root = document.documentElement;
+  for (const [key, cssValue] of Object.entries(customAccentVars(value))) {
+    root.style.setProperty(key, cssValue);
+  }
+}
+
+function saveAccentSoon() {
+  clearTimeout(accentPicker.saveTimer);
+  accentPicker.saveTimer = window.setTimeout(saveAccentNow, 200);
+}
+
+function saveAccentNow() {
+  clearTimeout(accentPicker.saveTimer);
+  savePreference("ui.accent", state.accent);
+  savePreference("ui.accentCustom", state.accentCustom);
+}
+
+function updateAccentUi() {
+  if (el.accentHex && document.activeElement !== el.accentHex) {
+    el.accentHex.value = state.accentCustom;
+  }
+  if (el.accentValue) el.accentValue.value = String(Math.round(accentPicker.val * 100));
+  if (el.accentPreview) el.accentPreview.style.background = state.accentCustom;
+  if (el.accentCustomSwatch) el.accentCustomSwatch.style.background = state.accentCustom;
+  if (el.accentHandle) {
+    const radius = accentPicker.sat * 50;
+    const angle = (accentPicker.hue * Math.PI) / 180;
+    el.accentHandle.style.left = `${50 + Math.cos(angle) * radius}%`;
+    el.accentHandle.style.top = `${50 + Math.sin(angle) * radius}%`;
+  }
+}
+
+function drawAccentWheel() {
+  if (!el.accentWheel) return;
+  const canvas = el.accentWheel;
+  const ctx = canvas.getContext("2d");
+  const size = canvas.width;
+  const radius = size / 2;
+  const image = ctx.createImageData(size, size);
+  const data = image.data;
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const dx = x - radius + 0.5;
+      const dy = y - radius + 0.5;
+      const distance = Math.hypot(dx, dy);
+      const index = (y * size + x) * 4;
+      if (distance > radius) {
+        data[index + 3] = 0;
+        continue;
+      }
+      const hue = (Math.atan2(dy, dx) * 180) / Math.PI;
+      const saturation = Math.min(1, distance / radius);
+      const [r, g, b] = hsvToRgb(hue, saturation, accentPicker.val);
+      data[index] = r;
+      data[index + 1] = g;
+      data[index + 2] = b;
+      data[index + 3] = 255;
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+}
+
+function scheduleAccentWheel() {
+  if (accentPicker.frame) return;
+  accentPicker.frame = requestAnimationFrame(() => {
+    accentPicker.frame = 0;
+    drawAccentWheel();
+  });
+}
+
+function renderAccentPicker() {
+  const rgb = hexToRgb(state.accentCustom) || hexToRgb(CUSTOM_ACCENT_FALLBACK);
+  state.accentCustom = rgbToHex(rgb[0], rgb[1], rgb[2]);
+  const hsv = rgbToHsv(rgb[0], rgb[1], rgb[2]);
+  accentPicker.hue = hsv.h;
+  accentPicker.sat = hsv.s;
+  accentPicker.val = hsv.v;
+  updateAccentUi();
+  drawAccentWheel();
+}
+
+function syncAccentPicker() {
+  const [r, g, b] = hsvToRgb(accentPicker.hue, accentPicker.sat, accentPicker.val);
+  state.accentCustom = rgbToHex(r, g, b);
+  applyCustomAccent(state.accentCustom);
+  updateAccentUi();
+  saveAccentSoon();
+}
+
+function pickAccent(event) {
+  const rect = el.accentWheel.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const x = (event.clientX - rect.left) / rect.width - 0.5;
+  const y = (event.clientY - rect.top) / rect.height - 0.5;
+  const distance = Math.hypot(x, y);
+  if (distance > 0.0001) {
+    accentPicker.hue = ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+  }
+  accentPicker.sat = Math.min(1, distance / 0.5);
+  syncAccentPicker();
+}
+
+function selectCustomAccent() {
+  if (state.accent === "custom" && !el.accentPicker.hidden) {
+    el.accentPicker.hidden = true;
+    return;
+  }
+  if (!hexToRgb(state.accentCustom)) {
+    const current = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+    state.accentCustom = hexToRgb(current) ? current : CUSTOM_ACCENT_FALLBACK;
+  }
+  state.accent = "custom";
+  applyTheme();
+  el.accentPicker.hidden = false;
+  renderAccentPicker();
+  saveAccentNow();
+}
+
 function applyTheme() {
   const root = document.documentElement;
+  if (!ACCENT_NAMES.has(state.accent)) state.accent = "green";
+  if (state.accent === "custom") {
+    const rgb = hexToRgb(state.accentCustom);
+    state.accentCustom = rgb ? rgbToHex(rgb[0], rgb[1], rgb[2]) : CUSTOM_ACCENT_FALLBACK;
+    applyCustomAccent(state.accentCustom);
+  } else {
+    ["--accent", "--accent-soft", "--accent-glow", "--on-accent"].forEach((key) => {
+      root.style.removeProperty(key);
+    });
+  }
   root.dataset.accent = state.accent;
   root.dataset.base = state.base;
   el.accentChoices.querySelectorAll("[data-accent]").forEach((button) => {
@@ -1969,6 +2197,12 @@ function applyTheme() {
   el.baseChoices.querySelectorAll("[data-base]").forEach((button) => {
     button.classList.toggle("active", button.dataset.base === state.base);
   });
+  const customColor =
+    state.accentCustom ||
+    getComputedStyle(root).getPropertyValue("--accent").trim() ||
+    CUSTOM_ACCENT_FALLBACK;
+  if (el.accentCustomSwatch) el.accentCustomSwatch.style.background = customColor;
+  if (el.accentPreview) el.accentPreview.style.background = customColor;
   if (!el.nowplaying.hidden) startSpectrum();
 }
 
@@ -2459,7 +2693,13 @@ async function loadPreferences() {
     if (prefs["ui.autoLyrics"] !== undefined) {
       state.autoLyrics = prefs["ui.autoLyrics"] !== "0";
     }
-    if (prefs["ui.accent"]) state.accent = prefs["ui.accent"];
+    if (prefs["ui.accent"] && ACCENT_NAMES.has(prefs["ui.accent"])) {
+      state.accent = prefs["ui.accent"];
+    }
+    if (prefs["ui.accentCustom"]) {
+      const rgb = hexToRgb(prefs["ui.accentCustom"]);
+      if (rgb) state.accentCustom = rgbToHex(rgb[0], rgb[1], rgb[2]);
+    }
     if (prefs["ui.base"]) state.base = prefs["ui.base"];
     if (prefs["ui.downloadFolder"]) state.onlineFolder = prefs["ui.downloadFolder"];
     if (prefs["ui.hiddenClips"]) {
@@ -2932,9 +3172,59 @@ el.settingAutoLyrics.addEventListener("change", () => setAutoLyrics(el.settingAu
 el.accentChoices.addEventListener("click", (event) => {
   const button = event.target.closest("[data-accent]");
   if (!button) return;
+  if (button.dataset.accent === "custom") {
+    selectCustomAccent();
+    return;
+  }
   state.accent = button.dataset.accent;
+  el.accentPicker.hidden = true;
   savePreference("ui.accent", state.accent);
   applyTheme();
+});
+
+el.accentWheel.addEventListener("pointerdown", (event) => {
+  event.preventDefault();
+  accentPicker.dragging = true;
+  el.accentWheel.setPointerCapture(event.pointerId);
+  pickAccent(event);
+});
+el.accentWheel.addEventListener("pointermove", (event) => {
+  if (accentPicker.dragging) pickAccent(event);
+});
+["pointerup", "pointercancel"].forEach((name) => {
+  el.accentWheel.addEventListener(name, () => {
+    if (!accentPicker.dragging) return;
+    accentPicker.dragging = false;
+    saveAccentNow();
+  });
+});
+
+el.accentValue.addEventListener("input", () => {
+  accentPicker.val = Number(el.accentValue.value) / 100;
+  syncAccentPicker();
+  scheduleAccentWheel();
+});
+el.accentValue.addEventListener("change", saveAccentNow);
+
+el.accentHex.addEventListener("input", () => {
+  const rgb = hexToRgb(el.accentHex.value);
+  if (!rgb) return;
+  const hsv = rgbToHsv(rgb[0], rgb[1], rgb[2]);
+  accentPicker.hue = hsv.h;
+  accentPicker.sat = hsv.s;
+  accentPicker.val = hsv.v;
+  syncAccentPicker();
+  scheduleAccentWheel();
+});
+el.accentHex.addEventListener("blur", () => {
+  el.accentHex.value = state.accentCustom;
+  if (state.accent === "custom") saveAccentNow();
+});
+el.accentHex.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    el.accentHex.blur();
+  }
 });
 el.baseChoices.addEventListener("click", (event) => {
   const button = event.target.closest("[data-base]");

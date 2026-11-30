@@ -238,6 +238,24 @@
         <button type="button" class="theme-choice" data-accent="turquoise">
           <span class="swatch" data-swatch="turquoise"></span>Бирюзовый
         </button>
+        <button type="button" class="theme-choice" data-accent="custom">
+          <span class="swatch swatch-custom" id="accent-custom-swatch"></span>Свой цвет
+        </button>
+      </div>
+      <div class="accent-picker" id="accent-picker" hidden>
+        <div class="accent-wheel-wrap">
+          <canvas id="accent-wheel" width="240" height="240" aria-label="Цветовой круг"></canvas>
+          <span class="accent-handle" id="accent-wheel-handle"></span>
+        </div>
+        <div class="accent-side">
+          <span class="accent-preview" id="accent-preview"></span>
+          <label class="accent-field">HEX
+            <input class="settings-input" id="accent-hex" maxlength="7" spellcheck="false" autocomplete="off">
+          </label>
+          <label class="accent-field">Яркость
+            <input class="accent-slider" id="accent-value" type="range" min="0" max="100" value="100">
+          </label>
+        </div>
       </div>
     </div>
 
