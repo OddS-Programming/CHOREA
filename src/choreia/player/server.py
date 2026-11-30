@@ -1076,6 +1076,9 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:
             self._error(500, f"cannot write: {exc}")
             return
+        if "video_url" in payload:
+            library.set_video_url(track_id, str(payload.get("video_url") or ""))
+            updated = library.track(track_id) or updated
 
         album_updated = 0
         if action == "set" and payload.get("apply_to_album") and metadata["album"].strip():

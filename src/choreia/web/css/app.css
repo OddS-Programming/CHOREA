@@ -1236,6 +1236,36 @@ body.np-open .queue-panel { bottom: 0; }
   transform: none;
 }
 
+.np-video {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #000;
+  z-index: 0;
+}
+.np-video iframe {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100vw, 177.78vh);
+  height: max(56.25vw, 100vh);
+  transform: translate(-50%, -50%) scale(1.06);
+  border: 0;
+  pointer-events: none;
+  filter: blur(3px) brightness(0.5) saturate(0.95);
+}
+.np-video-shade {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    120% 85% at 50% 32%,
+    rgba(7, 7, 11, 0.35) 0%,
+    rgba(7, 7, 11, 0.65) 55%,
+    rgba(7, 7, 11, 0.9) 100%
+  );
+}
+.nowplaying.has-video .np-backdrop { display: none; }
+
 .np-exit-zone {
   position: absolute;
   inset: 0 auto 0 0;

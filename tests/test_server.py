@@ -1153,6 +1153,19 @@ def test_update_apply_requires_the_packaged_app(server) -> None:
     assert status == 400
 
 
+def test_track_video_url_round_trip(server) -> None:
+    running, library, _track = server
+
+    status, payload = _post(
+        running, "/api/tracks/1", {"video_url": "https://youtu.be/dQw4w9WgXcQ"}
+    )
+    assert status == 200
+    assert payload["track"]["video_url"] == "https://youtu.be/dQw4w9WgXcQ"
+
+    _post(running, "/api/tracks/1", {"title": "Renamed"})
+    assert library.track(1)["video_url"] == "https://youtu.be/dQw4w9WgXcQ"
+
+
 def test_update_track_metadata(server) -> None:
     from choreia.core import inspect_file
 

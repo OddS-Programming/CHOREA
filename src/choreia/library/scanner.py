@@ -75,6 +75,7 @@ def refresh_track(library: Library, thumbs: ThumbCache, path: Path | str) -> dic
         size=stat.st_size,
         mtime=stat.st_mtime,
         cover_hash=cover_hash,
+        video_url=(existing.get("video_url") or "") if existing else "",
         added_at=time.time(),
     )
     return library.track_by_path(str(path))

@@ -370,6 +370,38 @@ def test_reorder_playlist_moves_a_row(tmp_path: Path) -> None:
     library.close()
 
 
+def test_video_url_is_saved_and_survives_reopen(tmp_path: Path) -> None:
+    database = tmp_path / "library.db"
+    library = Library(database)
+    track_id = library.upsert_track(path="C:/m/a.mp3", title="A")
+    assert library.track(track_id)["video_url"] == ""
+
+    library.set_video_url(track_id, " https://youtu.be/dQw4w9WgXcQ ")
+    library.close()
+
+    reopened = Library(database)
+    assert reopened.track(track_id)["video_url"] == "https://youtu.be/dQw4w9WgXcQ"
+    reopened.close()
+
+
+def test_schema_adds_video_url_to_existing_databases(tmp_path: Path) -> None:
+    import sqlite3
+
+    database = tmp_path / "library.db"
+    library = Library(database)
+    library.upsert_track(path="C:/m/a.mp3", title="A")
+    library.close()
+
+    connection = sqlite3.connect(database)
+    connection.execute("ALTER TABLE tracks DROP COLUMN video_url")
+    connection.commit()
+    connection.close()
+
+    reopened = Library(database)
+    assert "video_url" in dict(reopened.track(1))
+    reopened.close()
+
+
 def test_prune_missing_drops_deleted_files(tmp_path: Path) -> None:
     library = _library(tmp_path)
     gone = tmp_path / "gone.mp3"

@@ -101,6 +101,7 @@
 </footer>
 
 <div class="nowplaying" id="nowplaying" hidden>
+  <div class="np-video" id="np-video" hidden></div>
   <div class="np-backdrop" id="np-backdrop"></div>
   <div class="np-backdrop" id="np-backdrop-b"></div>
   <div class="np-exit-zone" id="np-exit-zone" title="Выйти из полноэкранного режима"></div>
@@ -131,6 +132,7 @@
         <input class="volume np-volume" id="np-volume" type="range" min="0" max="100" value="80" step="1">
       </div>
       <div class="np-actions">
+        <button class="ghost" id="np-video-set">Клип</button>
         <button class="ghost" id="np-edit">Изменить метаданные</button>
       </div>
     </div>

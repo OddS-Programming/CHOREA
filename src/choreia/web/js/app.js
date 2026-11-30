@@ -69,6 +69,8 @@ const el = {
   npBackdropB: document.getElementById("np-backdrop-b"),
   npExit: document.getElementById("np-exit-zone"),
   npCover: document.getElementById("np-cover"),
+  npVideo: document.getElementById("np-video"),
+  npVideoSet: document.getElementById("np-video-set"),
   npTitle: document.getElementById("np-title"),
   npArtist: document.getElementById("np-artist"),
   npAlbum: document.getElementById("np-album"),
@@ -416,7 +418,7 @@ function playTrack(id, record = true) {
 }
 
 function updateNow(track) {
-  state.nowSnapshot = [track.title, track.artist, track.album, track.cover_hash].join("\u0000");
+  state.nowSnapshot = [track.title, track.artist, track.album, track.cover_hash, track.video_url].join("\u0000");
   el.nowTitle.textContent = track.title || "Без названия";
   el.nowArtist.textContent = track.artist || "";
   el.npTitle.textContent = track.title || "";
@@ -425,6 +427,7 @@ function updateNow(track) {
   setCover(el.nowCover, track, 320);
   setCover(el.npCover, track, 640);
   setBackdrop(track);
+  if (!el.nowplaying.hidden) setNowVideo(track);
   document.title = `${track.title || "χορεία"} — χορεία`;
   syncTransport();
   if ("mediaSession" in navigator) {
@@ -536,6 +539,7 @@ function openNowPlaying() {
   if (!state.currentId) return;
   el.nowplaying.hidden = false;
   document.body.classList.add("np-open");
+  setNowVideo(trackById(state.currentId));
   startSpectrum();
   requestAnimationFrame(() => {
     if (state.lyricIndex >= 0) scrollToLine(state.lyricIndex, false);
@@ -546,6 +550,73 @@ function closeNowPlaying() {
   el.nowplaying.hidden = true;
   document.body.classList.remove("np-open");
   stopSpectrum();
+  if (el.npVideo) {
+    el.npVideo.hidden = true;
+    el.npVideo.innerHTML = "";
+  }
+  el.nowplaying.classList.remove("has-video");
+}
+
+async function setVideoFromPrompt() {
+  const id = state.currentId;
+  const track = id ? trackById(id) : null;
+  if (!id || !track) return;
+  const url = await askText("Клип YouTube", track.video_url || "", "Вставьте ссылку на видео");
+  if (url === null) return;
+  try {
+    await API.post(`tracks/${id}`, { video_url: url.trim() });
+    await loadTracks();
+    await refreshPlayingTrack();
+    toast(url.trim() ? "Клип привязан к треку" : "Клип убран");
+  } catch (error) {
+    toast("Не удалось сохранить ссылку");
+  }
+}
+
+function youtubeId(url) {
+  if (!url) return "";
+  try {
+    const parsed = new URL(String(url).trim());
+    const host = parsed.hostname.replace(/^www\./, "").replace(/^m\./, "");
+    let candidate = "";
+    if (host === "youtu.be") {
+      candidate = parsed.pathname.split("/").filter(Boolean)[0] || "";
+    } else if (host === "youtube.com" || host === "music.youtube.com") {
+      candidate = parsed.searchParams.get("v") || "";
+      if (!candidate) {
+        const parts = parsed.pathname.split("/").filter(Boolean);
+        if (["embed", "shorts", "live"].includes(parts[0])) candidate = parts[1] || "";
+      }
+    }
+    return /^[A-Za-z0-9_-]{11}$/.test(candidate) ? candidate : "";
+  } catch (error) {
+    return "";
+  }
+}
+
+function setNowVideo(track) {
+  if (!el.npVideo) return;
+  const id = youtubeId(track ? track.video_url : "");
+  if (!id) {
+    el.npVideo.hidden = true;
+    el.npVideo.innerHTML = "";
+    el.nowplaying.classList.remove("has-video");
+    return;
+  }
+  const existing = el.npVideo.querySelector("iframe");
+  if (existing && existing.dataset.videoId === id) {
+    el.npVideo.hidden = false;
+    el.nowplaying.classList.add("has-video");
+    return;
+  }
+  el.npVideo.innerHTML = `
+    <iframe data-video-id="${id}"
+      src="https://www.youtube.com/embed/${id}?autoplay=1&mute=1&loop=1&playlist=${id}&controls=0&modestbranding=1&rel=0&playsinline=1&autohide=1&showinfo=0&iv_load_policy=3&fs=0&disablekb=1&cc_load_policy=0"
+      allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"
+      frameborder="0" title="Клип"></iframe>
+    <div class="np-video-shade"></div>`;
+  el.npVideo.hidden = false;
+  el.nowplaying.classList.add("has-video");
 }
 
 function ensureAudioGraph() {
@@ -1632,6 +1703,7 @@ const EDIT_FIELDS = [
   ["disc", "Диск"],
   ["year", "Год"],
   ["genre", "Жанр"],
+  ["video_url", "Клип YouTube"],
 ];
 
 function fieldValue(track, key) {
@@ -2151,7 +2223,7 @@ async function refreshPlayingTrack() {
     /* fall back to the row we already know */
   }
   if (!fresh) return;
-  const snapshot = [fresh.title, fresh.artist, fresh.album, fresh.cover_hash].join("\u0000");
+  const snapshot = [fresh.title, fresh.artist, fresh.album, fresh.cover_hash, fresh.video_url].join("\u0000");
   if (snapshot === state.nowSnapshot) return;
   updateNow(fresh);
 }
@@ -2856,6 +2928,7 @@ el.view.addEventListener("drop", async (event) => {
 });
 
 el.npLyricsToggle.addEventListener("click", toggleLyrics);
+el.npVideoSet.addEventListener("click", setVideoFromPrompt);
 el.settingBackupClear.addEventListener("click", clearBackups);
 el.settingUpdate.addEventListener("click", () => {
   if (state.update?.available) applyUpdate();
