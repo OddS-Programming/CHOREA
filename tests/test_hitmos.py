@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from urllib.error import HTTPError, URLError
 
 from choreia.sources import hitmos
 
@@ -115,3 +116,58 @@ def test_unique_path_does_not_overwrite(tmp_path: Path) -> None:
 
     assert second.name == "Artist - Song (2).mp3"
     assert not second.exists()
+
+
+class FakeResponse:
+    def __init__(self, body: bytes = b"<html></html>") -> None:
+        self.body = body
+
+    def read(self) -> bytes:
+        return self.body
+
+    def __enter__(self) -> "FakeResponse":
+        return self
+
+    def __exit__(self, *args: object) -> bool:
+        return False
+
+
+def test_get_text_retries_a_handshake_timeout_without_a_proxy(monkeypatch) -> None:
+    calls: list[tuple[int, bool]] = []
+
+    def fake_open(url: str, *, timeout: int, direct: bool = False):
+        calls.append((timeout, direct))
+        if len(calls) == 1:
+            raise URLError(TimeoutError("The handshake operation timed out"))
+        return FakeResponse()
+
+    monkeypatch.setattr(hitmos, "_open", fake_open)
+
+    assert hitmos._get_text("https://rus.hitmos.fm/search?q=creep") == "<html></html>"
+    assert calls == [(hitmos.TIMEOUT, False), (hitmos.RETRY_TIMEOUT, True)]
+
+
+def test_get_text_does_not_retry_a_missing_page(monkeypatch) -> None:
+    calls = {"count": 0}
+
+    def fake_open(url: str, *, timeout: int, direct: bool = False):
+        calls["count"] += 1
+        raise HTTPError(url, 404, "Not Found", {}, None)
+
+    monkeypatch.setattr(hitmos, "_open", fake_open)
+
+    try:
+        hitmos._get_text("https://rus.hitmos.fm/song/1")
+    except HTTPError:
+        pass
+    else:  # pragma: no cover - a missing page must stay an error
+        raise AssertionError("expected HTTPError")
+    assert calls["count"] == 1
+
+
+def test_describe_error_turns_a_tls_timeout_into_advice() -> None:
+    message = hitmos.describe_error(URLError(TimeoutError("The handshake operation timed out")))
+
+    assert "не ответил" in message
+    assert "VPN" in message
+    assert "handshake" not in message

@@ -9,6 +9,9 @@ from __future__ import annotations
 
 import html as html_lib
 import re
+import socket
+import ssl
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -20,6 +23,7 @@ USER_AGENT = (
     "(KHTML, like Gecko) Chrome/120 Safari/537.36"
 )
 TIMEOUT = 12
+RETRY_TIMEOUT = 10
 CHUNK = 256 * 1024
 
 TITLE_RE = re.compile(
@@ -45,8 +49,57 @@ def _request(url: str) -> urllib.request.Request:
     )
 
 
+def _timeout_error(exc: BaseException) -> bool:
+    """True when urllib failed while connecting rather than with an HTTP status."""
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if isinstance(current, (TimeoutError, socket.timeout)):
+            return True
+        if isinstance(current, ssl.SSLError) and "time" in str(current).lower():
+            return True
+        reason = getattr(current, "reason", None)
+        current = reason if isinstance(reason, BaseException) else None
+    return False
+
+
+def describe_error(exc: BaseException) -> str:
+    """Turn low-level urllib errors into one short line for the UI."""
+    if _timeout_error(exc):
+        return "сайт не ответил вовремя — проверьте подключение или VPN"
+    reason = getattr(exc, "reason", None)
+    if isinstance(reason, ssl.SSLCertVerificationError):
+        return "не удалось проверить сертификат сайта — проверьте дату и время"
+    if isinstance(exc, urllib.error.HTTPError):
+        return f"сайт ответил ошибкой {exc.code}"
+    text = str(exc).strip()
+    return text or exc.__class__.__name__
+
+
+def _open(url: str, *, timeout: int, direct: bool = False):
+    request = _request(url)
+    if direct:
+        # A dead or unrelated system proxy is a common cause of TLS timeouts.
+        return urllib.request.build_opener(urllib.request.ProxyHandler({})).open(
+            request, timeout=timeout
+        )
+    return urllib.request.urlopen(request, timeout=timeout)
+
+
+def _open_retry(url: str, timeout: int):
+    try:
+        return _open(url, timeout=timeout)
+    except urllib.error.HTTPError:
+        raise
+    except OSError as first:
+        if not _timeout_error(first):
+            raise
+        return _open(url, timeout=RETRY_TIMEOUT, direct=True)
+
+
 def _get_text(url: str) -> str:
-    with urllib.request.urlopen(_request(url), timeout=TIMEOUT) as response:
+    with _open_retry(url, TIMEOUT) as response:
         return response.read().decode("utf-8", "replace")
 
 
@@ -97,7 +150,7 @@ def download(url: str, target: Path, progress: Progress | None = None) -> int:
     """Stream one MP3 to `target`, reporting (received, total) to `progress`."""
     target.parent.mkdir(parents=True, exist_ok=True)
     written = 0
-    with urllib.request.urlopen(_request(url), timeout=TIMEOUT) as response:
+    with _open_retry(url, TIMEOUT) as response:
         total = int(response.headers.get("Content-Length") or 0)
         with target.open("wb") as handle:
             while True:
@@ -113,7 +166,7 @@ def download(url: str, target: Path, progress: Progress | None = None) -> int:
 
 def fetch_image(url: str, limit: int = 12_000_000) -> bytes:
     """Download a cover image for a downloaded track."""
-    with urllib.request.urlopen(_request(url), timeout=TIMEOUT) as response:
+    with _open_retry(url, TIMEOUT) as response:
         data = response.read(limit + 1)
     if not data or len(data) > limit:
         raise RuntimeError("обложка не получена")

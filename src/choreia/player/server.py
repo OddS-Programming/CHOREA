@@ -1284,7 +1284,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 found = hitmos.search(text)
             except Exception as exc:
-                self._error(502, f"поиск недоступен: {exc}")
+                self._error(502, hitmos.describe_error(exc))
                 return
             self._json({"results": found})
             return

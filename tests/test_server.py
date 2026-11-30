@@ -893,6 +893,28 @@ def test_online_search_endpoint(server, monkeypatch) -> None:
     assert json.loads(body)["results"][0]["title"] == "creep"
 
 
+def test_online_search_timeout_has_one_clear_message(server, monkeypatch) -> None:
+    from urllib.error import URLError
+
+    from choreia.sources import hitmos
+
+    running, _library, _track = server
+
+    def boom(query, limit=20):
+        raise URLError(TimeoutError("The handshake operation timed out"))
+
+    monkeypatch.setattr(hitmos, "search", boom)
+
+    status, _headers, body = _get(
+        running, "/api/online/search?q=creep", {"X-Token": running.context.token}
+    )
+
+    message = json.loads(body)["error"]
+    assert status == 502
+    assert message.startswith("сайт не ответил")
+    assert "поиск недоступен" not in message.lower()
+
+
 def test_online_download_job_indexes_the_file(server, monkeypatch) -> None:
     import time
 
