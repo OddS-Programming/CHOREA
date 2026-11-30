@@ -743,6 +743,9 @@ body.np-open .player { visibility: hidden; }
 }
 
 .menu button:hover { background: var(--surface-2); }
+.menu button:disabled { opacity: 0.45; cursor: default; }
+.menu button:disabled:hover { background: transparent; }
+.np-menu { width: 220px; }
 
 .selection-bar {
   position: fixed;

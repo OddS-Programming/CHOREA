@@ -70,7 +70,7 @@ const el = {
   npExit: document.getElementById("np-exit-zone"),
   npCover: document.getElementById("np-cover"),
   npVideo: document.getElementById("np-video"),
-  npVideoSet: document.getElementById("np-video-set"),
+  npMore: document.getElementById("np-more"),
   npTitle: document.getElementById("np-title"),
   npArtist: document.getElementById("np-artist"),
   npAlbum: document.getElementById("np-album"),
@@ -85,19 +85,15 @@ const el = {
   npDuration: document.getElementById("np-duration"),
   npMute: document.getElementById("np-mute"),
   npVolume: document.getElementById("np-volume"),
-  npEdit: document.getElementById("np-edit"),
   npLyrics: document.getElementById("np-lyrics"),
   npBody: document.getElementById("np-body"),
-  npLyricsToggle: document.getElementById("np-lyrics-toggle"),
   queueToggle: document.getElementById("queue-toggle"),
-  npQueue: document.getElementById("np-queue"),
   queuePanel: document.getElementById("queue-panel"),
   queueList: document.getElementById("queue-list"),
   queueCount: document.getElementById("queue-count"),
   queueClose: document.getElementById("queue-close"),
   npLeft: document.querySelector(".np-left"),
   npRight: document.querySelector(".np-right"),
-  npLyricsEdit: document.getElementById("np-lyrics-edit"),
   lyricsModal: document.getElementById("lyrics-modal"),
   lyricsForm: document.getElementById("lyrics-form"),
   lyricsText: document.getElementById("lyrics-text"),
@@ -208,6 +204,7 @@ const ICONS = {
   repeat: '<svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>',
   "repeat-one": '<svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/><path d="M11 15h1.6v-4H11l-.9.9v.9h.9z"/></svg>',
   queue: '<svg viewBox="0 0 24 24"><path d="M4 6h11v2H4zm0 5h11v2H4zm0 5h7v2H4zm12-4v7l5-3.5z"/></svg>',
+  more: '<svg viewBox="0 0 24 24"><path d="M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>',
   volume: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z"/></svg>',
   mute: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4zm12.6 3 2.4 2.4-1.4 1.4L15.2 13l-2.4 2.4-1.4-1.4L13.8 12l-2.4-2.4 1.4-1.4L15.2 11l2.4-2.4 1.4 1.4z"/></svg>',
   lyrics: '<svg viewBox="0 0 24 24"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h10v2H4z"/></svg>',
@@ -222,8 +219,8 @@ function setIcon(button, name) {
 for (const [id, name] of Object.entries({
   shuffle: "shuffle", prev: "prev", play: "play", next: "next", repeat: "repeat",
   mute: "volume", "np-shuffle": "shuffle", "np-prev": "prev", "np-play": "play",
-  "np-next": "next", "np-repeat": "repeat", "np-mute": "volume", "np-lyrics-edit": "lyrics",
-  "queue-toggle": "queue", "np-queue": "queue",
+  "np-next": "next", "np-repeat": "repeat", "np-mute": "volume", "np-more": "more",
+  "queue-toggle": "queue",
 })) {
   setIcon(document.getElementById(id), name);
 }
@@ -555,6 +552,59 @@ function closeNowPlaying() {
     el.npVideo.innerHTML = "";
   }
   el.nowplaying.classList.remove("has-video");
+}
+
+async function clearCurrentClip() {
+  const id = state.currentId;
+  const track = id ? trackById(id) : null;
+  if (!id || !track) return;
+  const agreed = await askConfirm(
+    "Выключить клип?",
+    "Ссылка на видео будет удалена у этого трека, фон вернётся к обложке."
+  );
+  if (!agreed) return;
+  try {
+    await API.post(`tracks/${id}`, { video_url: "", video_offset: 0 });
+    setNowVideo({ video_url: "", video_offset: 0 });
+    await loadTracks();
+    await refreshPlayingTrack();
+    toast("Клип выключен");
+  } catch (error) {
+    toast("Не удалось выключить клип");
+  }
+}
+
+function openNowMenu(anchor) {
+  closeMenu();
+  const track = trackById(state.currentId);
+  const hasLyrics = lyricsHaveText();
+  const hasVideo = Boolean(track && track.video_url);
+  const menu = document.createElement("div");
+  menu.className = "menu np-menu";
+  menu.innerHTML = `
+    <button data-now="lyrics" ${hasLyrics ? "" : "disabled"}>${state.lyricsVisible ? "Скрыть текст" : "Показать текст"}</button>
+    <button data-now="lyrics-edit">Текст песни</button>
+    <button data-now="video">${hasVideo ? "Выключить клип" : "Привязать клип"}</button>
+    <button data-now="queue">Очередь</button>
+    <button data-now="metadata">Изменить метаданные</button>`;
+  const rect = anchor.getBoundingClientRect();
+  const width = 220;
+  menu.style.width = `${width}px`;
+  menu.style.left = `${Math.min(window.innerWidth - width - 12, Math.max(12, rect.left + rect.width / 2 - width / 2))}px`;
+  menu.style.bottom = `${window.innerHeight - rect.top + 8}px`;
+  document.body.appendChild(menu);
+  menu.addEventListener("click", async (event) => {
+    const action = event.target.closest("[data-now]")?.dataset.now;
+    if (!action) return;
+    closeMenu();
+    if (action === "lyrics") toggleLyrics();
+    else if (action === "lyrics-edit") openLyricsEditor();
+    else if (action === "video") {
+      if (hasVideo) await clearCurrentClip();
+      else await setVideoFromPrompt();
+    } else if (action === "queue") toggleQueue();
+    else if (action === "metadata") openEditorFor([state.currentId]);
+  });
 }
 
 async function setVideoFromPrompt() {
@@ -1062,7 +1112,13 @@ async function openAddMenu(anchor, trackId) {
 }
 
 document.addEventListener("click", (event) => {
-  if (!event.target.closest(".menu") && !event.target.closest(".row-add")) closeMenu();
+  if (
+    !event.target.closest(".menu") &&
+    !event.target.closest(".row-add") &&
+    !event.target.closest("#np-more")
+  ) {
+    closeMenu();
+  }
 });
 
 /* ------------------------------------------------------- folders/albums */
@@ -2312,8 +2368,6 @@ async function applyLyricsVisibility(animated = true) {
   const shown = hasText && state.lyricsVisible;
   const wasShown = el.npBody.classList.contains("with-lyrics");
 
-  el.npLyricsToggle.disabled = !hasText;
-  setIcon(el.npLyricsToggle, state.lyricsVisible ? "eye" : "eye-off");
 
   if (shown === wasShown) return;
 
@@ -2390,7 +2444,6 @@ async function loadPreferences() {
     /* first launch: keep the defaults */
   }
   applyTheme();
-  setIcon(el.npLyricsToggle, state.lyricsVisible ? "eye" : "eye-off");
   applyLyricsVisibility(false);
 }
 
@@ -2755,7 +2808,6 @@ el.npMute.addEventListener("click", () => {
 });
 
 el.editCurrent.addEventListener("click", () => openEditor(state.currentId));
-el.npEdit.addEventListener("click", () => openEditor(state.currentId));
 el.editForm.addEventListener("submit", saveEditor);
 el.editClose.addEventListener("click", closeEditor);
 el.editCancel.addEventListener("click", closeEditor);
@@ -2895,7 +2947,6 @@ el.selectionClear.addEventListener("click", () => {
 el.selectionDelete.addEventListener("click", deleteTracksFromSelection);
 
 el.queueToggle.addEventListener("click", toggleQueue);
-el.npQueue.addEventListener("click", toggleQueue);
 el.queueClose.addEventListener("click", toggleQueue);
 el.queueList.addEventListener("click", (event) => {
   const remove = event.target.closest("[data-queue-remove]");
@@ -2966,13 +3017,12 @@ el.view.addEventListener("drop", async (event) => {
   }
 });
 
-el.npLyricsToggle.addEventListener("click", toggleLyrics);
-el.npVideoSet.addEventListener("click", setVideoFromPrompt);
 el.settingBackupClear.addEventListener("click", clearBackups);
 el.settingUpdate.addEventListener("click", () => {
   if (state.update?.available) applyUpdate();
   else checkUpdates();
 });
+el.npMore.addEventListener("click", () => openNowMenu(el.npMore));
 el.lyricsText.addEventListener("input", updateLyricsFormat);
 el.uploadFiles.addEventListener("change", async () => {
   const files = [...el.uploadFiles.files];
@@ -3030,7 +3080,6 @@ setInterval(() => {
   refreshCurrentView();
 }, 8000);
 
-el.npLyricsEdit.addEventListener("click", openLyricsEditor);
 el.lyricsForm.addEventListener("submit", saveLyrics);
 el.lyricsClose.addEventListener("click", closeLyricsEditor);
 el.lyricsCancel.addEventListener("click", closeLyricsEditor);
