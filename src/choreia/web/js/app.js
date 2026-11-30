@@ -28,6 +28,7 @@ const state = {
   onlineResults: [],
   onlineQuery: "",
   onlineSearched: false,
+  onlineError: "",
   onlineFolder: "",
   onlineJobs: new Map(),
   onlineTimer: null,
@@ -1623,6 +1624,16 @@ function renderOnlineResults() {
       </div></div>`;
     return;
   }
+  if (state.onlineError) {
+    box.innerHTML = `
+      <div class="empty"><div>
+        <h2>Поиск недоступен</h2>
+        <p>${escapeHtml(state.onlineError)}</p>
+        <button class="ghost" id="online-retry">Повторить</button>
+      </div></div>`;
+    document.getElementById("online-retry")?.addEventListener("click", searchOnline);
+    return;
+  }
   if (!state.onlineResults.length) {
     box.innerHTML = `
       <div class="empty"><div>
@@ -1640,6 +1651,7 @@ async function searchOnline() {
   if (!query) return;
   state.onlineQuery = query;
   state.onlineSearched = true;
+  state.onlineError = "";
   const box = document.getElementById("online-results");
   if (box) {
     box.innerHTML = `
@@ -1653,7 +1665,7 @@ async function searchOnline() {
     state.onlineResults = data.results || [];
   } catch (error) {
     state.onlineResults = [];
-    toast(`Поиск недоступен: ${error.message}`);
+    state.onlineError = error.message;
   }
   renderOnlineResults();
 }
