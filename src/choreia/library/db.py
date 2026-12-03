@@ -39,6 +39,7 @@ SORTS = {
     "duration": "duration DESC",
     "added": "added_at DESC",
     "played": "COALESCE(last_played, 0) DESC",
+    "frequent": "play_count DESC, COALESCE(last_played, 0) DESC, artist COLLATE NOCASE",
     "year": "COALESCE(year, '') DESC, album COLLATE NOCASE, track_no",
 }
 
@@ -248,6 +249,29 @@ class Library:
         with self._lock:
             rows = self._conn.execute(sql, (*params, limit, offset)).fetchall()
         return [dict(row) for row in rows]
+
+    def daily_mix(self, limit: int = 20) -> list[dict]:
+        """A deterministic daily selection with no more than two tracks per artist."""
+        import datetime
+        import random
+
+        seed = int(datetime.date.today().strftime("%Y%m%d"))
+        rng = random.Random(seed)
+        with self._lock:
+            rows = [dict(row) for row in self._conn.execute("SELECT * FROM tracks").fetchall()]
+        rng.shuffle(rows)
+        picked: list[dict] = []
+        per_artist: dict[str, int] = {}
+        for track in rows:
+            artist = str(track.get("artist") or "").strip().lower()
+            if artist and per_artist.get(artist, 0) >= 2:
+                continue
+            picked.append(track)
+            if artist:
+                per_artist[artist] = per_artist.get(artist, 0) + 1
+            if len(picked) >= limit:
+                break
+        return picked
 
     def count_tracks(self, query: str = "") -> int:
         where, params = self._filter(query)

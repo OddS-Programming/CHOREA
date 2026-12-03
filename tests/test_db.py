@@ -449,3 +449,22 @@ def test_delete_tracks_by_path(tmp_path: Path) -> None:
     assert removed == 1
     assert library.count_tracks() == 1
     library.close()
+
+
+def test_daily_mix_is_stable_and_caps_artists(tmp_path: Path) -> None:
+    library = _library(tmp_path)
+    for index in range(8):
+        library.upsert_track(
+            path=f"C:/m/same{index}.mp3", title=f"Same {index}", artist="Same", duration=5
+        )
+    for index in range(4):
+        library.upsert_track(
+            path=f"C:/m/other{index}.mp3", title=f"Other {index}", artist=f"Other {index}", duration=5
+        )
+
+    first = library.daily_mix(8)
+    second = library.daily_mix(8)
+
+    assert [track["id"] for track in first] == [track["id"] for track in second]
+    assert len([track for track in first if track["artist"] == "Same"]) == 2
+    library.close()

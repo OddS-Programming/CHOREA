@@ -5,7 +5,7 @@ const state = {
   total: 0,
   sort: "artist",
   query: "",
-  view: "library",
+  view: "home",
   currentId: null,
   queue: [],
   queueIndex: -1,
@@ -33,6 +33,10 @@ const state = {
   onlineFolder: "",
   onlineJobs: new Map(),
   onlineTimer: null,
+  home: null,
+  homeTracks: [],
+  resume: { track: 0, position: 0 },
+  lastResumeSave: 0,
   lyricsSearchSeq: 0,
   hiddenClips: new Set(),
   lyricsSkipped: new Set(),
@@ -132,6 +136,12 @@ const el = {
   editClose: document.getElementById("edit-close"),
   editCancel: document.getElementById("edit-cancel"),
   editSave: document.getElementById("edit-save"),
+  editRestore: document.getElementById("edit-restore"),
+  backupsModal: document.getElementById("backups-modal"),
+  backupsList: document.getElementById("backups-list"),
+  backupsOpen: document.getElementById("setting-backup-open"),
+  backupsClose: document.getElementById("backups-close"),
+  backupsDone: document.getElementById("backups-done"),
   editCoverPreview: document.getElementById("edit-cover-preview"),
   editCoverPick: document.getElementById("edit-cover-pick"),
   editCoverRemove: document.getElementById("edit-cover-remove"),
@@ -412,6 +422,7 @@ function trackById(id) {
   return (
     state.tracks.find((track) => track.id === id) ||
     (state.collection ? state.collection.tracks.find((track) => track.id === id) : null) ||
+    (state.homeTracks || []).find((track) => track.id === id) ||
     null
   );
 }
@@ -429,6 +440,7 @@ function playTrack(id, record = true) {
     state.history = [];
   }
   if (record && state.currentId && state.currentId !== id) {
+    saveResume(true);
     state.history.push(state.currentId);
     if (state.history.length > 100) state.history.shift();
   }
@@ -566,6 +578,7 @@ function syncTransport() {
   const muted = el.audio.muted;
   setIcon(el.mute, muted ? "mute" : "volume");
   setIcon(el.npMute, muted ? "mute" : "volume");
+  if (!el.audio.paused) saveResume();
   syncLyric();
 }
 
@@ -1558,6 +1571,144 @@ async function refreshCurrentView() {
   if (again && top) again.scrollTop = top;
 }
 
+/* ----------------------------------------------------------------- home */
+function homeCard(track, ids, position = 0) {
+  return `<button class="home-card" data-home-track="${track.id}" data-home-ids="${ids.join(",")}" data-home-position="${position}">
+    <span class="home-card-cover">${coverMarkup(track, 120)}</span>
+    <span class="home-card-text">
+      <span class="home-card-title">${escapeHtml(track.title || "Без названия")}</span>
+      <span class="home-card-artist">${escapeHtml(track.artist || "Неизвестный исполнитель")}</span>
+    </span>
+  </button>`;
+}
+
+function homeSection(title, tracks, note = "") {
+  if (!tracks.length) return "";
+  const ids = tracks.map((track) => track.id);
+  return `<section class="home-section">
+    <div class="home-section-head">
+      <div><h2>${escapeHtml(title)}</h2>${note ? `<span>${escapeHtml(note)}</span>` : ""}</div>
+    </div>
+    <div class="home-grid">${tracks.slice(0, 8).map((track) => homeCard(track, ids)).join("")}</div>
+  </section>`;
+}
+
+function renderHome() {
+  const home = state.home;
+  if (!home) {
+    renderPlaceholder("Главная", "Загружаю подборки…");
+    return;
+  }
+  const recent = home.recent || [];
+  const frequent = home.frequent || [];
+  const mix = home.mix || [];
+  if (!recent.length && !mix.length) {
+    el.view.innerHTML = `
+      <div class="empty"><div>
+        <h2>Библиотека пуста</h2>
+        <p>Добавьте папку с музыкой — здесь появятся подборки и микс дня.</p>
+        <button class="ghost" data-home-link="folders">Добавить папку</button>
+      </div></div>`;
+    return;
+  }
+  const mixIds = mix.map((track) => track.id);
+  const current = home.continue;
+  const hero = current
+    ? `<section class="home-hero">
+        <div class="home-hero-cover">${coverMarkup(current.track, 320)}</div>
+        <div class="home-hero-text">
+          <span class="home-kicker">Продолжить${current.position > 0.5 ? ` · ${formatTime(current.position)}` : ""}</span>
+          <h1>${escapeHtml(current.track.title || "Без названия")}</h1>
+          <p>${escapeHtml(current.track.artist || "Неизвестный исполнитель")}</p>
+          <button class="play-btn home-play" data-home-track="${current.track.id}"
+            data-home-ids="${current.track.id}" data-home-position="${current.position}"
+            title="Продолжить">${ICONS.play}</button>
+        </div>
+      </section>`
+    : `<section class="home-hero home-hero-empty">
+        <div class="home-hero-text">
+          <span class="home-kicker">Добро пожаловать</span>
+          <h1>Что послушаем?</h1>
+          <p>Выберите трек в библиотеке — он появится здесь, чтобы продолжить с места.</p>
+          <button class="ghost" data-home-link="library">Открыть библиотеку</button>
+        </div>
+      </section>`;
+
+  const mixBlock = mix.length
+    ? `<section class="home-section home-mix-section">
+        <div class="home-section-head">
+          <div><h2>Микс дня</h2><span>Обновляется каждый день</span></div>
+          <button class="ghost" data-home-mix="${mixIds.join(",")}">Играть микс</button>
+        </div>
+        <div class="home-grid">${mix.slice(0, 8).map((track) => homeCard(track, mixIds)).join("")}</div>
+      </section>`
+    : "";
+
+  el.view.innerHTML = `<div class="home">
+    ${hero}
+    ${mixBlock}
+    ${homeSection("Недавно добавленные", recent, "Свежие файлы в библиотеке")}
+    ${homeSection("Часто играющие", frequent, "По количеству прослушиваний")}
+  </div>`;
+}
+
+async function loadHome() {
+  try {
+    const data = await API.get("home");
+    state.home = data;
+    const seen = new Set();
+    state.homeTracks = [];
+    for (const section of [data.recent, data.frequent, data.mix]) {
+      for (const track of section || []) {
+        if (!seen.has(track.id)) {
+          seen.add(track.id);
+          state.homeTracks.push(track);
+        }
+      }
+    }
+    if (data.continue?.track && !seen.has(data.continue.track.id)) {
+      state.homeTracks.push(data.continue.track);
+    }
+    if (state.view === "home") renderHome();
+  } catch (error) {
+    if (state.view === "home") renderPlaceholder("Не удалось загрузить", error.message);
+  }
+}
+
+function playHomeTrack(id, ids, position = 0) {
+  if (!trackById(id)) return;
+  if (ids.length) {
+    state.queue = ids.slice();
+    state.queueIndex = ids.indexOf(id);
+    state.history = [];
+    persistQueue();
+  }
+  playTrack(id);
+  if (position > 0.5) {
+    const seek = () => {
+      try {
+        el.audio.currentTime = position;
+      } catch (error) {
+        /* the stream may not be seekable */
+      }
+      el.audio.removeEventListener("loadedmetadata", seek);
+    };
+    if (el.audio.readyState >= 1) seek();
+    else el.audio.addEventListener("loadedmetadata", seek);
+  }
+}
+
+function saveResume(force = false) {
+  if (!state.currentId) return;
+  const now = Date.now();
+  if (!force && now - state.lastResumeSave < 5000) return;
+  state.lastResumeSave = now;
+  const position = Math.max(0, Number(el.audio.currentTime) || 0);
+  state.resume = { track: state.currentId, position };
+  savePreference("ui.resumeTrack", String(state.currentId));
+  savePreference("ui.resumePosition", String(position));
+}
+
 function renderPlaceholder(title, text) {
   el.view.innerHTML = `<div class="empty"><div><h2>${title}</h2><p>${text}</p></div></div>`;
 }
@@ -1570,14 +1721,18 @@ function switchView(view) {
   el.nav.querySelectorAll(".nav-item").forEach((item) => {
     item.classList.toggle("active", item.dataset.view === view);
   });
-  const titles = { library: "Библиотека", albums: "Альбомы", folders: "Папки", playlists: "Плейлисты", online: "Интернет" };
+  const titles = { home: "Главная", library: "Библиотека", albums: "Альбомы", folders: "Папки", playlists: "Плейлисты", online: "Интернет" };
   el.crumbs.textContent = titles[view] || "";
-  const onlineMode = view === "online";
+  const bareMode = view === "online" || view === "home";
   const topSearch = document.getElementById("search");
   const topSort = document.getElementById("sort");
-  if (topSearch) topSearch.hidden = onlineMode;
-  if (topSort) topSort.hidden = onlineMode;
+  if (topSearch) topSearch.hidden = bareMode;
+  if (topSort) topSort.hidden = bareMode;
   if (el.duplicates) el.duplicates.hidden = view !== "library";
+  if (view === "home") {
+    if (state.home) renderHome();
+    loadHome();
+  }
   if (view === "library") renderLibrary();
   if (view === "albums") renderAlbums();
   if (view === "folders") renderFolders();
@@ -1939,6 +2094,8 @@ function openEditorFor(ids) {
       </div>`;
   }).join("");
   el.editModal.hidden = false;
+  if (single) refreshEditorBackup(tracks[0].id);
+  else el.editRestore.hidden = true;
   requestAnimationFrame(() => el.editFields.querySelector("input")?.focus());
 }
 
@@ -2404,8 +2561,74 @@ async function clearBackups() {
         ? `Удалено копий: ${result.removed} · ${formatBytes(result.freed)}`
         : "Копий не было"
     );
+    if (!el.backupsModal.hidden) await openBackups();
   } catch (error) {
     toast("Не удалось удалить копии");
+  }
+}
+
+function closeBackups() {
+  el.backupsModal.hidden = true;
+}
+
+async function openBackups() {
+  el.backupsModal.hidden = false;
+  el.backupsList.innerHTML = '<div class="lyrics-search-empty">Считаю копии…</div>';
+  try {
+    const data = await API.get("backups/list");
+    const items = data.items || [];
+    if (!items.length) {
+      el.backupsList.innerHTML =
+        '<div class="lyrics-search-empty">Резервных копий нет. Они появляются после первой записи тегов.</div>';
+      return;
+    }
+    el.backupsList.innerHTML = items
+      .map(
+        (item) => `<div class="backup-row">
+          <div class="backup-main">
+            <div class="backup-title">${escapeHtml(item.title || item.name)}</div>
+            <div class="backup-meta">${escapeHtml(
+              [item.artist, item.album].filter(Boolean).join(" · ") || item.name
+            )} · ${formatBytes(item.size)} · ${new Date(item.mtime * 1000).toLocaleDateString("ru-RU")}</div>
+          </div>
+          <button type="button" class="ghost" data-restore-backup="${item.track_id}">Вернуть</button>
+        </div>`
+      )
+      .join("");
+  } catch (error) {
+    el.backupsList.innerHTML =
+      '<div class="lyrics-search-empty">Не удалось прочитать список копий</div>';
+  }
+}
+
+async function restoreBackup(trackId) {
+  const track = trackById(trackId) || state.editTracks.find((item) => item.id === trackId);
+  const title = track?.title || "этого трека";
+  const agreed = await askConfirm(
+    "Вернуть исходную версию?",
+    `Текущие теги и обложка трека «${title}» будут заменены данными из .bak. Сама копия останется на диске.`
+  );
+  if (!agreed) return;
+  try {
+    await API.post("backups/restore", { track_id: trackId });
+    if (!el.editModal.hidden && state.editTracks[0]?.id === trackId) closeEditor();
+    await refreshAfterEdit();
+    await loadHome();
+    if (!el.backupsModal.hidden) await openBackups();
+    toast("Исходная версия восстановлена");
+  } catch (error) {
+    toast(`Не удалось восстановить: ${error.message}`);
+  }
+}
+
+async function refreshEditorBackup(trackId) {
+  el.editRestore.hidden = true;
+  try {
+    const data = await API.get(`tracks/${trackId}`);
+    if (el.editModal.hidden || state.editTracks[0]?.id !== trackId) return;
+    el.editRestore.hidden = !data.track?.has_backup;
+  } catch (error) {
+    /* no backup status is not fatal for the editor */
   }
 }
 
@@ -2766,6 +2989,13 @@ async function loadPreferences() {
         /* a broken hidden list must not block startup */
       }
     }
+    if (prefs["ui.resumeTrack"]) {
+      const id = Number(prefs["ui.resumeTrack"]);
+      if (Number.isInteger(id)) state.resume.track = id;
+    }
+    if (prefs["ui.resumePosition"]) {
+      state.resume.position = Math.max(0, Number(prefs["ui.resumePosition"]) || 0);
+    }
     if (prefs["ui.queue"]) {
       try {
         const saved = JSON.parse(prefs["ui.queue"]);
@@ -2987,6 +3217,26 @@ async function runLyricsSearch() {
 
 /* ---------------------------------------------------------------- wiring */
 el.view.addEventListener("click", async (event) => {
+  const homeTrack = event.target.closest("[data-home-track]");
+  if (homeTrack) {
+    const ids = (homeTrack.dataset.homeIds || "")
+      .split(",")
+      .filter(Boolean)
+      .map(Number);
+    playHomeTrack(Number(homeTrack.dataset.homeTrack), ids, Number(homeTrack.dataset.homePosition || 0));
+    return;
+  }
+  const homeMix = event.target.closest("[data-home-mix]");
+  if (homeMix) {
+    const ids = (homeMix.dataset.homeMix || "").split(",").filter(Boolean).map(Number);
+    if (ids.length) playHomeTrack(ids[0], ids);
+    return;
+  }
+  const homeLink = event.target.closest("[data-home-link]");
+  if (homeLink) {
+    switchView(homeLink.dataset.homeLink);
+    return;
+  }
   if (event.target.id === "online-go") {
     await searchOnline();
     return;
@@ -3159,6 +3409,7 @@ el.repeat.addEventListener("click", () => {
 
 el.audio.addEventListener("play", syncPlayIcon);
 el.audio.addEventListener("pause", syncPlayIcon);
+el.audio.addEventListener("pause", () => saveResume(true));
 el.audio.addEventListener("play", () => videoCommand("playVideo"));
 el.audio.addEventListener("pause", () => videoCommand("pauseVideo"));
 el.audio.addEventListener("loadedmetadata", syncTransport);
@@ -3167,6 +3418,7 @@ el.audio.addEventListener("timeupdate", syncTransport);
 el.audio.addEventListener("seeked", seekVideoToAudio);
 el.audio.addEventListener("ended", () => nextTrack(1));
 el.audio.addEventListener("error", () => toast("Не удалось воспроизвести файл"));
+window.addEventListener("beforeunload", () => saveResume(true));
 
 el.seek.addEventListener("input", () => {
   const duration = el.audio.duration || 0;
@@ -3472,6 +3724,21 @@ el.view.addEventListener("drop", async (event) => {
 });
 
 el.settingBackupClear.addEventListener("click", clearBackups);
+el.backupsOpen.addEventListener("click", () => {
+  closeSettings();
+  openBackups();
+});
+bindBackdropClose(el.backupsModal, closeBackups);
+el.backupsClose.addEventListener("click", closeBackups);
+el.backupsDone.addEventListener("click", closeBackups);
+el.backupsList.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-restore-backup]");
+  if (button) restoreBackup(Number(button.dataset.restoreBackup));
+});
+el.editRestore.addEventListener("click", () => {
+  const id = state.editTracks[0]?.id;
+  if (id) restoreBackup(id);
+});
 el.settingUpdate.addEventListener("click", () => {
   if (state.update?.available) applyUpdate();
   else checkUpdates();
@@ -3611,6 +3878,7 @@ document.addEventListener("keydown", (event) => {
     else if (!el.coverModal.hidden) closeAlbumCover();
     else if (!el.lyricsModal.hidden) closeLyricsEditor();
     else if (!el.lyricsSearchModal.hidden) closeLyricsSearch();
+    else if (!el.backupsModal.hidden) closeBackups();
     else if (!el.editModal.hidden) closeEditor();
     else if (!el.queuePanel.hidden) toggleQueue();
     else closeNowPlaying();
@@ -3636,3 +3904,4 @@ el.audio.volume = 0.8;
 
 loadFolders();
 loadTracks();
+switchView("home");

@@ -9,6 +9,7 @@ import mimetypes
 import os
 import re
 import secrets
+import shutil
 import subprocess
 import threading
 from http import HTTPStatus
@@ -20,6 +21,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 from ..library.db import Library
 from ..library.scanner import Scanner, refresh_track
 from ..library.thumbs import ThumbCache
+from ..atomic import write_with_backup
 from ..core import clean_file, inspect_file
 from ..model import make_picture
 
@@ -688,6 +690,37 @@ class Handler(BaseHTTPRequestHandler):
             applied = set_mini_mode(bool(payload.get("enabled")))
             self._json({"ok": True, "window": applied})
             return
+        if path == "/api/backups/restore":
+            payload = self._read_json()
+            try:
+                track_id = int(payload.get("track_id") or 0)
+            except (TypeError, ValueError):
+                self._error(400, "track_id required")
+                return
+            track = self.context.library.track(track_id)
+            if track is None:
+                self._error(404, "no track")
+                return
+            target = Path(str(track["path"]))
+            backup = target.with_name(target.name + ".bak")
+            if not backup.is_file():
+                self._error(404, "no backup")
+                return
+            if not self._inside_library(target):
+                self._error(403, "outside the library")
+                return
+            try:
+                write_with_backup(
+                    target,
+                    lambda temporary: shutil.copy2(backup, temporary),
+                    backup=False,
+                )
+                refresh_track(self.context.library, self.context.thumbs, target)
+                self._json({"ok": True, "track": self.context.library.track(track_id)})
+            except Exception as exc:
+                self._error(500, str(exc))
+            return
+
         if path == "/api/settings":
             payload = self._read_json()
             key = str(payload.get("key") or "")
@@ -849,6 +882,14 @@ class Handler(BaseHTTPRequestHandler):
         digest = self.context.thumbs.store(picture.data)
         library.set_album_cover(album, digest)
         self._json({"custom": True, "cover_hash": digest})
+
+    def _inside_library(self, target: Path) -> bool:
+        key = os.path.normpath(str(target)).lower()
+        for folder in self.context.library.folders():
+            root = os.path.normpath(str(folder["path"])).lower()
+            if key == root or key.startswith(root + "\\") or key.startswith(root + "/"):
+                return True
+        return False
 
     def _backup_files(self) -> list[Path]:
         """Every `.bak` under the library roots, counted once."""
@@ -1228,7 +1269,9 @@ class Handler(BaseHTTPRequestHandler):
             if track is None:
                 self._error(404, "no track")
                 return
-            self._json({"track": track})
+            payload = dict(track)
+            payload["has_backup"] = Path(str(track["path"]) + ".bak").is_file()
+            self._json({"track": payload})
             return
         if route == "albums/tracks":
             album = (query.get("album") or [""])[0]
@@ -1273,6 +1316,29 @@ class Handler(BaseHTTPRequestHandler):
             payload = library.lyrics(int(raw_id))
             self._json({"lyrics": payload})
             return
+        if route == "home":
+            self.context.maybe_prune()
+            resume_id = library.setting("ui.resumeTrack") or ""
+            resume_track = library.track(int(resume_id)) if resume_id.isdigit() else None
+            resume_position = 0.0
+            if resume_track is not None:
+                try:
+                    resume_position = max(0.0, float(library.setting("ui.resumePosition") or 0))
+                except ValueError:
+                    resume_position = 0.0
+            self._json(
+                {
+                    "continue": (
+                        {"track": resume_track, "position": resume_position}
+                        if resume_track is not None
+                        else None
+                    ),
+                    "recent": library.list_tracks(sort="added", limit=8),
+                    "frequent": library.list_tracks(sort="frequent", limit=8),
+                    "mix": library.daily_mix(20),
+                }
+            )
+            return
         if route == "tracks":
             self.context.maybe_prune()
             sort = (query.get("sort") or ["artist"])[0]
@@ -1314,6 +1380,35 @@ class Handler(BaseHTTPRequestHandler):
             return
         if route == "duplicates":
             self._json({"groups": library.duplicate_groups()})
+            return
+        if route == "backups/list":
+            tracks = {
+                str(track["path"]).lower(): track
+                for track in library.list_tracks(limit=100000)
+            }
+            items = []
+            for backup in self._backup_files():
+                target = backup.with_name(backup.name[:-4])
+                track = tracks.get(str(target).lower())
+                if track is None:
+                    continue
+                try:
+                    stat = backup.stat()
+                except OSError:
+                    continue
+                items.append(
+                    {
+                        "track_id": track["id"],
+                        "title": track["title"],
+                        "artist": track["artist"],
+                        "album": track["album"],
+                        "name": target.name,
+                        "size": stat.st_size,
+                        "mtime": stat.st_mtime,
+                    }
+                )
+            items.sort(key=lambda item: item["mtime"], reverse=True)
+            self._json({"items": items})
             return
         if route == "backups":
             files = self._backup_files()

@@ -890,6 +890,23 @@ def test_lyrics_search_endpoint(server) -> None:
     assert "\x01here\x02" in payload["results"][0]["snippet"]
 
 
+def test_home_endpoint_returns_resume_and_sections(server) -> None:
+    running, library, _track = server
+    track_id = library.list_tracks()[0]["id"]
+    library.set_setting("ui.resumeTrack", str(track_id))
+    library.set_setting("ui.resumePosition", "42.5")
+
+    status, _headers, body = _get(running, "/api/home", {"X-Token": running.context.token})
+
+    payload = json.loads(body)
+    assert status == 200
+    assert payload["continue"]["track"]["id"] == track_id
+    assert payload["continue"]["position"] == 42.5
+    assert payload["recent"][0]["id"] == track_id
+    assert payload["frequent"][0]["id"] == track_id
+    assert payload["mix"][0]["id"] == track_id
+
+
 def test_window_mini_endpoint(server, monkeypatch) -> None:
     import choreia.window as window
 
@@ -1073,6 +1090,37 @@ def test_backup_files_can_be_counted_and_removed(server) -> None:
     assert not (root / "a.mp3.bak").exists()
     assert not (root / "b.mp3.bak").exists()
     assert keep.exists()
+
+
+def test_backup_list_and_restore(server) -> None:
+    import shutil
+    from pathlib import Path
+
+    running, library, track = server
+    library.add_folder(track.parent)
+    backup = Path(str(track) + ".bak")
+    shutil.copy2(track, backup)
+    track_id = library.list_tracks()[0]["id"]
+
+    status, _headers, body = _get(
+        running, "/api/backups/list", {"X-Token": running.context.token}
+    )
+    items = json.loads(body)["items"]
+    assert status == 200
+    assert items[0]["track_id"] == track_id
+    assert items[0]["name"] == track.name
+
+    status, payload = _post(
+        running, "/api/backups/restore", {"track_id": track_id}
+    )
+    assert status == 200
+    assert payload["ok"] is True
+    assert payload["track"]["id"] == track_id
+
+    _status, _headers, body = _get(
+        running, f"/api/tracks/{track_id}", {"X-Token": running.context.token}
+    )
+    assert json.loads(body)["track"]["has_backup"] is True
 
 
 def test_duplicate_groups_endpoint(server) -> None:
