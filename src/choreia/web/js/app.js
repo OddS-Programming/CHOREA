@@ -3596,7 +3596,16 @@ document.addEventListener("keydown", (event) => {
   if (event.code === "KeyP") nextTrack(-1);
   if (event.code === "KeyM") { el.audio.muted = !el.audio.muted; setIcon(el.mute, el.audio.muted ? "mute" : "volume"); setIcon(el.npMute, el.audio.muted ? "mute" : "volume"); }
   if (event.code === "KeyL") toggleLyrics();
+  if (event.ctrlKey && event.code === "KeyM") {
+    event.preventDefault();
+    setMiniMode(!document.body.classList.contains("mini"));
+    return;
+  }
   if (event.code === "Escape") {
+    if (document.body.classList.contains("mini")) {
+      setMiniMode(false);
+      return;
+    }
     if (!el.askModal.hidden) closeAsk(state.askMode === "text" ? null : false);
     else if (!el.settingsModal.hidden) closeSettings();
     else if (!el.coverModal.hidden) closeAlbumCover();

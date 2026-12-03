@@ -50,11 +50,7 @@ def _windows() -> list[tuple[int, str]]:
 
 def find_window(hint: str = TITLE_HINT) -> int:
     for hwnd, title in _windows():
-        if hint not in title:
-            continue
-        rect = _rect(hwnd)
-        # Tray and helper windows can reuse the tooltip title but are 0x0.
-        if rect.right - rect.left > 100 and rect.bottom - rect.top > 100:
+        if hint in title:
             return hwnd
     return 0
 
@@ -96,12 +92,18 @@ def open_app_window(url: str, profile: Path, width: int = 1280, height: int = 84
         # stop the server in that moment, or the window loads a dead page.
         logging.warning("app window not detected within 60s, keeping the server alive")
 
+    missing_since = 0.0
     while not _quit_requested:
-        if window and not find_window():
-            break
+        current = find_window()
+        if window and not current:
+            missing_since = missing_since or time.time()
+            if time.time() - missing_since > 3:
+                break
+        else:
+            missing_since = 0.0
         if not window:
-            window = find_window()
-        time.sleep(1.0)
+            window = current
+        time.sleep(0.5)
 
 
 # --------------------------------------------------------------- window modes
