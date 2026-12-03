@@ -52,6 +52,7 @@
           <option value="added">По дате добавления</option>
           <option value="played">По прослушиваниям</option>
         </select>
+        <button class="ghost" id="lyrics-search-open" title="Поиск по текстам песен">Текст</button>
         <button class="ghost" id="duplicates" title="Найти дубликаты">Дубликаты</button>
       </div>
     </header>
@@ -95,10 +96,32 @@
   </div>
 
   <div class="volume-wrap">
+    <button class="icon-btn" id="mini-toggle" title="Мини-плеер"></button>
     <button class="icon-btn" id="mute" title="Звук"></button>
     <input class="volume" id="volume" type="range" min="0" max="100" value="80" step="1">
   </div>
 </footer>
+
+<div class="mini-player" id="mini-player" hidden>
+  <div class="mini-row">
+    <div class="mini-cover" id="mini-cover"></div>
+    <div class="mini-text">
+      <div class="mini-title" id="mini-title">Ничего не играет</div>
+      <div class="mini-artist" id="mini-artist"></div>
+    </div>
+    <div class="mini-controls">
+      <button class="icon-btn" id="mini-prev" title="Предыдущий"></button>
+      <button class="play-btn" id="mini-play" title="Играть"></button>
+      <button class="icon-btn" id="mini-next" title="Следующий"></button>
+      <button class="icon-btn" id="mini-expand" title="Развернуть"></button>
+    </div>
+  </div>
+  <div class="mini-progress">
+    <span class="time" id="mini-elapsed">0:00</span>
+    <input class="seek" id="mini-seek" type="range" min="0" max="1000" value="0" step="1">
+    <span class="time" id="mini-duration">0:00</span>
+  </div>
+</div>
 
 <div class="nowplaying" id="nowplaying" hidden>
   <div class="np-video" id="np-video" hidden></div>
@@ -353,6 +376,18 @@
       <button type="button" class="ghost" id="ask-cancel">Отмена</button>
       <button type="button" class="play-btn modal-save" id="ask-ok">ОК</button>
     </div>
+  </div>
+</div>
+
+<div class="modal" id="lyrics-search-modal" hidden>
+  <div class="modal-card lyrics-search-card">
+    <div class="modal-head">
+      <div class="modal-title">Поиск по текстам</div>
+      <button type="button" class="icon-btn" id="lyrics-search-close" title="Закрыть">✕</button>
+    </div>
+    <input class="settings-input" id="lyrics-search-input" type="search"
+           placeholder="Строка из текста песни" autocomplete="off">
+    <div class="lyrics-search-results" id="lyrics-search-results"></div>
   </div>
 </div>
 

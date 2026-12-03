@@ -875,6 +875,37 @@ def test_pick_folder_endpoint(server, monkeypatch) -> None:
     assert status == 500
 
 
+def test_lyrics_search_endpoint(server) -> None:
+    running, library, _track = server
+    track_id = library.list_tracks()[0]["id"]
+    library.set_lyrics(track_id, plain="When you were here before\nCouldn't look you in the eye")
+
+    status, _headers, body = _get(
+        running, "/api/lyrics/search?q=here%20before", {"X-Token": running.context.token}
+    )
+
+    payload = json.loads(body)
+    assert status == 200
+    assert payload["results"][0]["id"] == track_id
+    assert "\x01here\x02" in payload["results"][0]["snippet"]
+
+
+def test_window_mini_endpoint(server, monkeypatch) -> None:
+    import choreia.window as window
+
+    running, _library, _track = server
+    calls = []
+    monkeypatch.setattr(
+        window, "set_mini_mode", lambda enabled: calls.append(enabled) or True
+    )
+
+    status, payload = _post(running, "/api/window/mini", {"enabled": True})
+
+    assert status == 200
+    assert calls == [True]
+    assert payload == {"ok": True, "window": True}
+
+
 def test_online_search_endpoint(server, monkeypatch) -> None:
     from choreia.sources import hitmos
 

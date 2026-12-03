@@ -3,7 +3,7 @@ from PyInstaller.utils.hooks import collect_all
 
 datas = [('src/choreia/web', 'choreia/web')]
 binaries = []
-hiddenimports = ['clr', 'choreia.sources.covers', 'choreia.sources.hitmos']
+hiddenimports = ['clr', 'choreia.sources.covers', 'choreia.sources.hitmos', 'pystray._win32']
 tmp_ret = collect_all('webview')
 datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 

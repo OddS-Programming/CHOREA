@@ -50,7 +50,11 @@ def _windows() -> list[tuple[int, str]]:
 
 def find_window(hint: str = TITLE_HINT) -> int:
     for hwnd, title in _windows():
-        if hint in title:
+        if hint not in title:
+            continue
+        rect = _rect(hwnd)
+        # Tray and helper windows can reuse the tooltip title but are 0x0.
+        if rect.right - rect.left > 100 and rect.bottom - rect.top > 100:
             return hwnd
     return 0
 
@@ -92,9 +96,121 @@ def open_app_window(url: str, profile: Path, width: int = 1280, height: int = 84
         # stop the server in that moment, or the window loads a dead page.
         logging.warning("app window not detected within 60s, keeping the server alive")
 
-    while True:
+    while not _quit_requested:
         if window and not find_window():
             break
         if not window:
             window = find_window()
         time.sleep(1.0)
+
+
+# --------------------------------------------------------------- window modes
+_previous_rect: tuple[int, int, int, int] | None = None
+_previous_maximized = False
+_quit_requested = False
+
+MINI_WIDTH = 480
+MINI_HEIGHT = 210
+SWP_NOSIZE = 0x0001
+SWP_NOMOVE = 0x0002
+SWP_NOACTIVATE = 0x0010
+SWP_SHOWWINDOW = 0x0040
+HWND_TOPMOST = -1
+HWND_NOTOPMOST = -2
+SPI_GETWORKAREA = 0x0030
+
+
+def _rect(hwnd: int):
+    from ctypes import wintypes
+
+    rect = wintypes.RECT()
+    ctypes.windll.user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+    ctypes.windll.user32.GetWindowRect(hwnd, ctypes.byref(rect))
+    return rect
+
+
+def set_mini_mode(enabled: bool) -> bool:
+    """Resize the Edge window into a small always-on-top player, or restore it."""
+    if sys.platform != "win32":
+        return False
+    hwnd = find_window()
+    if not hwnd:
+        return False
+    global _previous_rect, _previous_maximized
+    user32 = ctypes.windll.user32
+    if enabled:
+        if _previous_rect is None:
+            rect = _rect(hwnd)
+            _previous_maximized = bool(user32.IsZoomed(hwnd))
+            _previous_rect = (rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top)
+        from ctypes import wintypes
+
+        work = wintypes.RECT()
+        user32.SystemParametersInfoW.argtypes = [
+            wintypes.UINT, wintypes.UINT, ctypes.c_void_p, wintypes.UINT
+        ]
+        user32.SystemParametersInfoW(SPI_GETWORKAREA, 0, ctypes.byref(work), 0)
+        x = max(work.left, work.right - MINI_WIDTH - 24)
+        y = max(work.top, work.bottom - MINI_HEIGHT - 24)
+        from ctypes import wintypes
+
+        user32.SetWindowPos.argtypes = [
+            wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
+            ctypes.c_int, ctypes.c_int, wintypes.UINT,
+        ]
+        user32.SetWindowPos(
+            hwnd, HWND_TOPMOST, x, y, MINI_WIDTH, MINI_HEIGHT, SWP_SHOWWINDOW
+        )
+        return True
+    if _previous_rect is not None:
+        x, y, width, height = _previous_rect
+        user32.SetWindowPos(hwnd, HWND_NOTOPMOST, x, y, width, height, SWP_SHOWWINDOW)
+        if _previous_maximized:
+            user32.ShowWindow(hwnd, 3)  # SW_MAXIMIZE
+        _previous_rect = None
+        _previous_maximized = False
+    else:
+        user32.SetWindowPos(
+            hwnd, HWND_NOTOPMOST, 0, 0, 0, 0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+        )
+    return True
+
+
+def toggle_window_visibility() -> bool:
+    """Hide a visible Edge window or bring a hidden one back from the tray."""
+    if sys.platform != "win32":
+        return False
+    hwnd = find_window()
+    if not hwnd:
+        return False
+    user32 = ctypes.windll.user32
+    if user32.IsWindowVisible(hwnd):
+        user32.ShowWindow(hwnd, 0)  # SW_HIDE
+    else:
+        user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+        user32.SetForegroundWindow(hwnd)
+    return True
+
+
+def send_media_key(vk: int) -> bool:
+    """Send a global media key (VK_MEDIA_*); Windows routes it to the media session."""
+    if sys.platform != "win32":
+        return False
+    user32 = ctypes.windll.user32
+    user32.keybd_event(vk, 0, 0, 0)
+    user32.keybd_event(vk, 0, 2, 0)  # KEYEVENTF_KEYUP
+    return True
+
+
+def request_quit() -> None:
+    """Close the app window and let the desktop loop stop the server."""
+    global _quit_requested
+    _quit_requested = True
+    hwnd = find_window()
+    if hwnd:
+        ctypes.windll.user32.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE
+
+
+def quit_requested() -> bool:
+    return _quit_requested

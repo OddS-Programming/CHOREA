@@ -62,6 +62,25 @@ def test_folders_are_added_once(tmp_path: Path) -> None:
     library.close()
 
 
+def test_search_lyrics_finds_words_and_tracks_updates(tmp_path: Path) -> None:
+    library = _library(tmp_path)
+    first = library.upsert_track(path="C:/m/1.mp3", title="Creep", artist="Radiohead", duration=5)
+    second = library.upsert_track(path="C:/m/2.mp3", title="Other", artist="Band", duration=5)
+    library.set_lyrics(first, plain="When you were here before\nCouldn't look you in the eye")
+    library.set_lyrics(second, plain="Совершенно другой текст")
+
+    found = library.search_lyrics("here before")
+    assert [item["id"] for item in found] == [first]
+    assert "\x01here\x02" in found[0]["snippet"]
+
+    assert [item["id"] for item in library.search_lyrics("другой")] == [second]
+
+    library.set_lyrics(first, plain="Изменённый текст")
+    assert library.search_lyrics("here") == []
+    assert [item["id"] for item in library.search_lyrics("изменённый")] == [first]
+    library.close()
+
+
 def test_lyrics_roundtrip(tmp_path: Path) -> None:
     library = _library(tmp_path)
     track_id = library.upsert_track(path="C:/m/1.mp3", title="One")

@@ -13,6 +13,7 @@ from pathlib import Path
 from .library.db import Library
 from .library.thumbs import ThumbCache
 from .player.server import Server
+from .tray import start_tray, stop_tray
 from .window import find_edge, find_window, focus_window, open_app_window
 
 APP_NAME = "Choreia"
@@ -136,6 +137,7 @@ def main() -> int:
     except Exception:
         logging.exception("startup: automatic rescan failed")
 
+    tray = start_tray()
     try:
         if find_edge() is not None:
             logging.info("startup: edge window")
@@ -144,6 +146,7 @@ def main() -> int:
             logging.info("startup: embedded webview fallback")
             run_embedded(server, library)
     finally:
+        stop_tray(tray)
         server.stop()
         library.close()
     return 0

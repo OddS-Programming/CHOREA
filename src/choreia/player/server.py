@@ -681,6 +681,13 @@ class Handler(BaseHTTPRequestHandler):
             started = self.context.start_scan(folder)
             self._json({"started": started})
             return
+        if path == "/api/window/mini":
+            payload = self._read_json()
+            from ..window import set_mini_mode
+
+            applied = set_mini_mode(bool(payload.get("enabled")))
+            self._json({"ok": True, "window": applied})
+            return
         if path == "/api/settings":
             payload = self._read_json()
             key = str(payload.get("key") or "")
@@ -1250,6 +1257,13 @@ class Handler(BaseHTTPRequestHandler):
                 self._error(404, "no playlist")
                 return
             self._json({"playlist": playlist, "tracks": library.playlist_tracks(playlist_id)})
+            return
+        if route == "lyrics/search":
+            text = (query.get("q") or [""])[0].strip()
+            if not text:
+                self._json({"results": []})
+                return
+            self._json({"results": library.search_lyrics(text)})
             return
         if route.startswith("lyrics/"):
             raw_id = route.split("/", 1)[1]

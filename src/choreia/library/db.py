@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import sqlite3
 import threading
 from pathlib import Path
@@ -119,6 +120,25 @@ CREATE TABLE IF NOT EXISTS lyrics_misses (
 );
 """
 
+FTS_SCHEMA = """
+CREATE VIRTUAL TABLE IF NOT EXISTS lyrics_fts USING fts5(
+    plain,
+    content='lyrics',
+    content_rowid='track_id',
+    tokenize='unicode61 remove_diacritics 2'
+);
+CREATE TRIGGER IF NOT EXISTS lyrics_fts_ai AFTER INSERT ON lyrics BEGIN
+    INSERT INTO lyrics_fts(rowid, plain) VALUES (new.track_id, new.plain);
+END;
+CREATE TRIGGER IF NOT EXISTS lyrics_fts_ad AFTER DELETE ON lyrics BEGIN
+    INSERT INTO lyrics_fts(lyrics_fts, rowid, plain) VALUES ('delete', old.track_id, old.plain);
+END;
+CREATE TRIGGER IF NOT EXISTS lyrics_fts_au AFTER UPDATE ON lyrics BEGIN
+    INSERT INTO lyrics_fts(lyrics_fts, rowid, plain) VALUES ('delete', old.track_id, old.plain);
+    INSERT INTO lyrics_fts(rowid, plain) VALUES (new.track_id, new.plain);
+END;
+"""
+
 
 class Library:
     """Thread-safe wrapper around one SQLite connection."""
@@ -127,6 +147,7 @@ class Library:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
+        self._fts = False
         self._conn = sqlite3.connect(self.path, check_same_thread=False, timeout=2.0)
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA busy_timeout=2000")
@@ -153,6 +174,13 @@ class Library:
                 self._conn.execute(
                     "ALTER TABLE tracks ADD COLUMN video_offset REAL NOT NULL DEFAULT 0"
                 )
+            try:
+                self._conn.executescript(FTS_SCHEMA)
+                self._conn.execute("INSERT INTO lyrics_fts(lyrics_fts) VALUES ('rebuild')")
+                self._fts = True
+            except sqlite3.OperationalError:
+                # Older SQLite builds may lack FTS5; search_lyrics falls back to LIKE.
+                self._fts = False
             self._conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
             self._conn.commit()
 
@@ -502,6 +530,38 @@ class Library:
         with self._lock:
             row = self._conn.execute("SELECT * FROM lyrics WHERE track_id=?", (track_id,)).fetchone()
         return dict(row) if row else None
+
+    def search_lyrics(self, query: str, limit: int = 30) -> list[dict]:
+        """Find tracks whose plain lyrics contain every word of the query."""
+        terms = re.findall(r"\w+", query or "", flags=re.UNICODE)
+        if not terms:
+            return []
+        if self._fts:
+            match = " AND ".join(f'"{term}"' for term in terms)
+            try:
+                with self._lock:
+                    rows = self._conn.execute(
+                        "SELECT t.id, t.title, t.artist, t.album, t.cover_hash, t.duration, "
+                        "l.source, snippet(lyrics_fts, 0, char(1), char(2), '…', 14) AS snippet "
+                        "FROM lyrics_fts "
+                        "JOIN lyrics l ON l.track_id = lyrics_fts.rowid "
+                        "JOIN tracks t ON t.id = l.track_id "
+                        "WHERE lyrics_fts MATCH ? ORDER BY rank LIMIT ?",
+                        (match, limit),
+                    ).fetchall()
+                return [dict(row) for row in rows]
+            except sqlite3.OperationalError:
+                pass
+        like = f"%{query.strip()}%"
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT t.id, t.title, t.artist, t.album, t.cover_hash, t.duration, "
+                "l.source, l.plain AS snippet "
+                "FROM lyrics l JOIN tracks t ON t.id = l.track_id "
+                "WHERE l.plain LIKE ? LIMIT ?",
+                (like, limit),
+            ).fetchall()
+        return [dict(row) for row in rows]
 
     def set_video_url(self, track_id: int, url: str, offset: float = 0.0) -> None:
         with self._lock:

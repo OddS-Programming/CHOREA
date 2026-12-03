@@ -33,6 +33,7 @@ const state = {
   onlineFolder: "",
   onlineJobs: new Map(),
   onlineTimer: null,
+  lyricsSearchSeq: 0,
   hiddenClips: new Set(),
   lyricsSkipped: new Set(),
   askResolve: null,
@@ -106,6 +107,23 @@ const el = {
   lyricsCancel: document.getElementById("lyrics-cancel"),
   lyricsClear: document.getElementById("lyrics-clear"),
   lyricsFind: document.getElementById("lyrics-find"),
+  lyricsSearchOpen: document.getElementById("lyrics-search-open"),
+  lyricsSearchModal: document.getElementById("lyrics-search-modal"),
+  lyricsSearchClose: document.getElementById("lyrics-search-close"),
+  lyricsSearchInput: document.getElementById("lyrics-search-input"),
+  lyricsSearchResults: document.getElementById("lyrics-search-results"),
+  miniPlayer: document.getElementById("mini-player"),
+  miniToggle: document.getElementById("mini-toggle"),
+  miniExpand: document.getElementById("mini-expand"),
+  miniCover: document.getElementById("mini-cover"),
+  miniTitle: document.getElementById("mini-title"),
+  miniArtist: document.getElementById("mini-artist"),
+  miniPlay: document.getElementById("mini-play"),
+  miniPrev: document.getElementById("mini-prev"),
+  miniNext: document.getElementById("mini-next"),
+  miniSeek: document.getElementById("mini-seek"),
+  miniElapsed: document.getElementById("mini-elapsed"),
+  miniDuration: document.getElementById("mini-duration"),
   editCurrent: document.getElementById("edit-current"),
   editModal: document.getElementById("edit-modal"),
   editForm: document.getElementById("edit-form"),
@@ -218,6 +236,8 @@ const ICONS = {
   film: '<svg viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v2h2V6H4zm0 4v2h2v-2H4zm0 4v2h2v-2H4zm16-8h-2v2h2V6zm0 4h-2v2h2v-2zm0 4h-2v2h2v-2zM8 6v12h8V6H8z"/></svg>',
   "film-off": '<svg viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v2h2V6H4zm0 4v2h2v-2H4zm0 4v2h2v-2H4zm16-8h-2v2h2V6zm0 4h-2v2h2v-2zm0 4h-2v2h2v-2zM8 6v12h8V6H8z"/><path d="M3.3 2.3l18.4 18.4-1.4 1.4L1.9 3.7z"/></svg>',
   edit: '<svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>',
+  mini: '<svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M4 5h16v14H4V5zm2 2v10h12V7H6z"/></svg>',
+  expand: '<svg viewBox="0 0 24 24"><path d="M4 4h6v2H6v4H4V4zm10 0h6v6h-2V6h-4V4zM4 14h2v4h4v2H4v-6zm14 0h2v6h-6v-2h4v-4z"/></svg>',
   volume: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z"/></svg>',
   mute: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4zm12.6 3 2.4 2.4-1.4 1.4L15.2 13l-2.4 2.4-1.4-1.4L13.8 12l-2.4-2.4 1.4-1.4L15.2 11l2.4-2.4 1.4 1.4z"/></svg>',
   lyrics: '<svg viewBox="0 0 24 24"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h10v2H4z"/></svg>',
@@ -233,7 +253,8 @@ for (const [id, name] of Object.entries({
   shuffle: "shuffle", prev: "prev", play: "play", next: "next", repeat: "repeat",
   mute: "volume", "np-shuffle": "shuffle", "np-prev": "prev", "np-play": "play",
   "np-next": "next", "np-repeat": "repeat", "np-mute": "volume", "np-more": "more",
-  "queue-toggle": "queue",
+  "queue-toggle": "queue", "mini-toggle": "mini", "mini-prev": "prev",
+  "mini-play": "play", "mini-next": "next", "mini-expand": "expand",
 })) {
   setIcon(document.getElementById(id), name);
 }
@@ -448,6 +469,7 @@ function updateNow(track) {
       artwork: track.cover_hash ? [{ src: API.thumb(track.cover_hash, 640), sizes: "640x640", type: "image/jpeg" }] : [],
     });
   }
+  updateMini(track);
 }
 
 function setCover(container, track, size) {
@@ -515,8 +537,10 @@ function syncPlayIcon() {
 
 function syncTransport() {
   const playing = !el.audio.paused && Boolean(state.currentId);
+  if ("mediaSession" in navigator) navigator.mediaSession.playbackState = playing ? "playing" : "paused";
   setIcon(el.play, playing ? "pause" : "play");
   setIcon(el.npPlay, playing ? "pause" : "play");
+  setIcon(el.miniPlay, playing ? "pause" : "play");
 
   for (const button of [el.shuffle, el.npShuffle]) button.classList.toggle("on", state.shuffle);
   for (const button of [el.repeat, el.npRepeat]) {
@@ -529,6 +553,7 @@ function syncTransport() {
   const pairs = [
     [el.seek, el.elapsed, el.duration],
     [el.npSeek, el.npElapsed, el.npDuration],
+    [el.miniSeek, el.miniElapsed, el.miniDuration],
   ];
   for (const [seek, elapsed, total] of pairs) {
     seek.value = String(Math.round(ratio * 1000));
@@ -542,6 +567,35 @@ function syncTransport() {
   setIcon(el.mute, muted ? "mute" : "volume");
   setIcon(el.npMute, muted ? "mute" : "volume");
   syncLyric();
+}
+
+/* ------------------------------------------------------------- mini player */
+function updateMini(track) {
+  if (!el.miniPlayer) return;
+  const current = track || null;
+  el.miniTitle.textContent = current ? current.title || "Без названия" : "Ничего не играет";
+  el.miniArtist.textContent = current
+    ? [current.artist, current.album].filter(Boolean).join(" · ") || "Неизвестный исполнитель"
+    : "";
+  if (current) setCover(el.miniCover, current, 160);
+  else el.miniCover.innerHTML = "";
+}
+
+async function setMiniMode(enabled) {
+  if (enabled === document.body.classList.contains("mini")) return;
+  try {
+    await API.post("window/mini", { enabled });
+  } catch (error) {
+    toast("Не удалось переключить окно");
+    return;
+  }
+  document.body.classList.toggle("mini", enabled);
+  el.miniPlayer.hidden = !enabled;
+  if (enabled) {
+    if (!el.nowplaying.hidden) closeNowPlaying();
+    updateMini(state.currentId ? trackById(state.currentId) : null);
+    syncTransport();
+  }
 }
 
 /* ------------------------------------------------------------- now playing */
@@ -2868,6 +2922,69 @@ async function findLyrics() {
   }
 }
 
+/* ------------------------------------------------------- lyrics search */
+function openLyricsSearch() {
+  el.lyricsSearchModal.hidden = false;
+  el.lyricsSearchInput.value = "";
+  el.lyricsSearchResults.innerHTML =
+    '<div class="lyrics-search-empty">Введите строку из текста песни</div>';
+  requestAnimationFrame(() => el.lyricsSearchInput.focus());
+}
+
+function closeLyricsSearch() {
+  el.lyricsSearchModal.hidden = true;
+}
+
+function searchSnippet(value) {
+  return escapeHtml(value || "")
+    .replace(/\u0001/g, "<mark>")
+    .replace(/\u0002/g, "</mark>");
+}
+
+async function runLyricsSearch() {
+  const query = el.lyricsSearchInput.value.trim();
+  const sequence = ++state.lyricsSearchSeq;
+  if (!query) {
+    el.lyricsSearchResults.innerHTML =
+      '<div class="lyrics-search-empty">Введите строку из текста песни</div>';
+    return;
+  }
+  el.lyricsSearchResults.innerHTML = '<div class="lyrics-search-empty">Ищу…</div>';
+  try {
+    const data = await API.get("lyrics/search", { q: query });
+    if (sequence !== state.lyricsSearchSeq) return;
+    const results = data.results || [];
+    if (!results.length) {
+      el.lyricsSearchResults.innerHTML =
+        '<div class="lyrics-search-empty">Ничего не найдено</div>';
+      return;
+    }
+    el.lyricsSearchResults.innerHTML = results
+      .map(
+        (item) => `
+        <button class="lyrics-result" data-lyrics-track="${item.id}">
+          <span class="lyrics-result-cover">${
+            item.cover_hash
+              ? `<img loading="lazy" src="${API.thumb(item.cover_hash, 80)}" alt="">`
+              : ""
+          }</span>
+          <span class="lyrics-result-main">
+            <span class="lyrics-result-title">${escapeHtml(item.title || "Без названия")}</span>
+            <span class="lyrics-result-artist">${escapeHtml(item.artist || "Неизвестный исполнитель")}${
+              item.album ? ` · ${escapeHtml(item.album)}` : ""
+            }</span>
+            <span class="lyrics-result-snippet">${searchSnippet(item.snippet)}</span>
+          </span>
+        </button>`
+      )
+      .join("");
+  } catch (error) {
+    if (sequence !== state.lyricsSearchSeq) return;
+    el.lyricsSearchResults.innerHTML =
+      '<div class="lyrics-search-empty">Не удалось выполнить поиск</div>';
+  }
+}
+
 /* ---------------------------------------------------------------- wiring */
 el.view.addEventListener("click", async (event) => {
   if (event.target.id === "online-go") {
@@ -3424,6 +3541,39 @@ el.lyricsClear.addEventListener("click", clearLyrics);
 el.lyricsFind.addEventListener("click", findLyrics);
 bindBackdropClose(el.lyricsModal, closeLyricsEditor);
 
+el.lyricsSearchOpen.addEventListener("click", openLyricsSearch);
+el.lyricsSearchClose.addEventListener("click", closeLyricsSearch);
+bindBackdropClose(el.lyricsSearchModal, closeLyricsSearch);
+let lyricsSearchTimer = null;
+el.lyricsSearchInput.addEventListener("input", () => {
+  clearTimeout(lyricsSearchTimer);
+  lyricsSearchTimer = setTimeout(runLyricsSearch, 240);
+});
+el.lyricsSearchInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    clearTimeout(lyricsSearchTimer);
+    runLyricsSearch();
+  }
+});
+el.lyricsSearchResults.addEventListener("click", (event) => {
+  const result = event.target.closest("[data-lyrics-track]");
+  if (!result) return;
+  const id = Number(result.dataset.lyricsTrack);
+  closeLyricsSearch();
+  playTrack(id);
+});
+
+el.miniToggle.addEventListener("click", () => setMiniMode(true));
+el.miniExpand.addEventListener("click", () => setMiniMode(false));
+el.miniPlay.addEventListener("click", togglePlay);
+el.miniPrev.addEventListener("click", () => nextTrack(-1));
+el.miniNext.addEventListener("click", () => nextTrack(1));
+el.miniSeek.addEventListener("input", () => {
+  const duration = el.audio.duration || 0;
+  if (duration) el.audio.currentTime = (Number(el.miniSeek.value) / 1000) * duration;
+});
+
 el.npLyrics.addEventListener("wheel", () => {
   state.followPauseUntil = Date.now() + 3000;
 }, { passive: true });
@@ -3451,6 +3601,7 @@ document.addEventListener("keydown", (event) => {
     else if (!el.settingsModal.hidden) closeSettings();
     else if (!el.coverModal.hidden) closeAlbumCover();
     else if (!el.lyricsModal.hidden) closeLyricsEditor();
+    else if (!el.lyricsSearchModal.hidden) closeLyricsSearch();
     else if (!el.editModal.hidden) closeEditor();
     else if (!el.queuePanel.hidden) toggleQueue();
     else closeNowPlaying();
@@ -3463,6 +3614,13 @@ if ("mediaSession" in navigator) {
   navigator.mediaSession.setActionHandler("pause", () => el.audio.pause());
   navigator.mediaSession.setActionHandler("nexttrack", () => nextTrack(1));
   navigator.mediaSession.setActionHandler("previoustrack", () => nextTrack(-1));
+  navigator.mediaSession.setActionHandler("seekbackward", () => {
+    el.audio.currentTime = Math.max(0, el.audio.currentTime - 10);
+  });
+  navigator.mediaSession.setActionHandler("seekforward", () => {
+    el.audio.currentTime = Math.min(el.audio.duration || 0, el.audio.currentTime + 10);
+  });
+  navigator.mediaSession.setActionHandler("stop", () => el.audio.pause());
 }
 
 el.audio.volume = 0.8;

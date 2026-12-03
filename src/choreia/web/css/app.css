@@ -1429,3 +1429,83 @@ body.np-open .queue-panel { bottom: 0; }
   .np-cover { width: min(42vh, 180px); height: min(42vh, 180px); }
   .np-title { font-size: 18px; }
 }
+
+/* ---------------------------------------------------------- mini player */
+body.mini { overflow: hidden; background: var(--bg); }
+body.mini .app,
+body.mini .player,
+body.mini .nowplaying,
+body.mini .selection-bar,
+body.mini .queue-panel { display: none !important; }
+
+.mini-player {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px 10px;
+  background: radial-gradient(120% 140% at 20% 0%, var(--accent-soft), transparent 60%), var(--bg);
+}
+
+.mini-row { display: flex; align-items: center; gap: 12px; min-height: 0; flex: 1; }
+.mini-cover {
+  width: 96px;
+  height: 96px;
+  flex: none;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+.mini-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mini-text { flex: 1; min-width: 0; }
+.mini-title { color: var(--text); font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-artist { color: var(--muted); font-size: 12px; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-controls { display: flex; align-items: center; gap: 2px; flex: none; }
+.mini-controls .play-btn { width: 42px; height: 42px; }
+.mini-controls .icon-btn { width: 32px; height: 32px; }
+.mini-progress { display: flex; align-items: center; gap: 8px; }
+.mini-progress .time { font-size: 10px; min-width: 30px; }
+.mini-progress .seek { flex: 1; }
+
+/* ------------------------------------------------------- lyrics search */
+.lyrics-search-card { width: min(660px, calc(100vw - 48px)); max-height: min(76vh, 680px); }
+.lyrics-search-results { display: flex; flex-direction: column; gap: 2px; min-height: 120px; overflow-y: auto; }
+.lyrics-result {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 6px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.lyrics-result:hover { background: var(--surface-2); }
+.lyrics-result-cover {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+.lyrics-result-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.lyrics-result-main { flex: 1; min-width: 0; }
+.lyrics-result-title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lyrics-result-artist { color: var(--muted); font-size: 11px; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lyrics-result-snippet {
+  color: var(--dim);
+  font-size: 12px;
+  margin-top: 3px;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.lyrics-result-snippet mark { color: var(--accent); background: transparent; font-weight: 600; }
+.lyrics-search-empty { color: var(--dim); font-size: 13px; padding: 18px 6px; text-align: center; }
