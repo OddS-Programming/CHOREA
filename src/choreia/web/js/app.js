@@ -3158,16 +3158,24 @@ el.coverFile.addEventListener("change", () => {
 el.coverSave.addEventListener("click", saveAlbumCover);
 el.coverCancel.addEventListener("click", closeAlbumCover);
 el.coverClose.addEventListener("click", closeAlbumCover);
-el.coverModal.addEventListener("click", (event) => {
-  if (event.target === el.coverModal) closeAlbumCover();
-});
+function bindBackdropClose(modal, close) {
+  let pressed = false;
+  modal.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    pressed = event.target === modal;
+  });
+  modal.addEventListener("click", (event) => {
+    if (pressed && event.target === modal) close();
+    pressed = false;
+  });
+}
+
+bindBackdropClose(el.coverModal, closeAlbumCover);
 
 el.openSettings.addEventListener("click", openSettings);
 el.settingsClose.addEventListener("click", closeSettings);
 el.settingsDone.addEventListener("click", closeSettings);
-el.settingsModal.addEventListener("click", (event) => {
-  if (event.target === el.settingsModal) closeSettings();
-});
+bindBackdropClose(el.settingsModal, closeSettings);
 el.settingAutoLyrics.addEventListener("change", () => setAutoLyrics(el.settingAutoLyrics.checked));
 el.accentChoices.addEventListener("click", (event) => {
   const button = event.target.closest("[data-accent]");
@@ -3243,9 +3251,7 @@ el.settingGenius.addEventListener("keydown", (event) => {
 el.settingCacheClear.addEventListener("click", clearThumbCache);
 el.settingLyricsClear.addEventListener("click", clearLyricsCache);
 el.settingDataOpen.addEventListener("click", openDataFolder);
-el.editModal.addEventListener("click", (event) => {
-  if (event.target === el.editModal) closeEditor();
-});
+bindBackdropClose(el.editModal, closeEditor);
 
 el.askOk.addEventListener("click", () => {
   closeAsk(state.askMode === "text" ? el.askInput.value.trim() : true);
@@ -3259,9 +3265,7 @@ el.askInput.addEventListener("keydown", (event) => {
     el.askOk.click();
   }
 });
-el.askModal.addEventListener("click", (event) => {
-  if (event.target === el.askModal) closeAsk(state.askMode === "text" ? null : false);
-});
+bindBackdropClose(el.askModal, () => closeAsk(state.askMode === "text" ? null : false));
 
 el.selectionEdit.addEventListener("click", () => openEditorFor([...state.selection]));
 el.selectionPlay.addEventListener("click", () => {
@@ -3418,9 +3422,7 @@ el.lyricsClose.addEventListener("click", closeLyricsEditor);
 el.lyricsCancel.addEventListener("click", closeLyricsEditor);
 el.lyricsClear.addEventListener("click", clearLyrics);
 el.lyricsFind.addEventListener("click", findLyrics);
-el.lyricsModal.addEventListener("click", (event) => {
-  if (event.target === el.lyricsModal) closeLyricsEditor();
-});
+bindBackdropClose(el.lyricsModal, closeLyricsEditor);
 
 el.npLyrics.addEventListener("wheel", () => {
   state.followPauseUntil = Date.now() + 3000;
