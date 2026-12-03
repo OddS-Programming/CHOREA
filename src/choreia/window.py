@@ -195,6 +195,16 @@ def toggle_window_visibility() -> bool:
     return True
 
 
+def send_media_command(command: int) -> bool:
+    """Post a Windows media command to this app's window only."""
+    if sys.platform != "win32":
+        return False
+    hwnd = find_window()
+    if not hwnd:
+        return False
+    return bool(ctypes.windll.user32.PostMessageW(hwnd, 0x0319, 0, int(command) << 2))
+
+
 def send_media_key(vk: int) -> bool:
     """Send a global media key (VK_MEDIA_*); Windows routes it to the media session."""
     if sys.platform != "win32":

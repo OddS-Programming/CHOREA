@@ -11,7 +11,7 @@
   [![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white)](#установка)
   [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](#сборка-из-исходников)
   [![Tests](https://img.shields.io/badge/tests-176%20passed-4ade80)](#тесты)
-  [![Version](https://img.shields.io/badge/version-1.3.1-8b5cf6)](src/choreia/__init__.py)
+  [![Version](https://img.shields.io/badge/version-1.3.2-8b5cf6)](src/choreia/__init__.py)
   [![License](https://img.shields.io/badge/license-MIT-8b5cf6)](LICENSE)
   [![Stars](https://img.shields.io/github/stars/OddS-Programming/CHOREA?color=8b5cf6&logo=github)](https://github.com/OddS-Programming/CHOREA/stargazers)
 

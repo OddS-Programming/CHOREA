@@ -6,11 +6,11 @@ import logging
 import sys
 import threading
 
-from .window import find_window, request_quit, send_media_key, toggle_window_visibility
+from .window import find_window, request_quit, send_media_command, toggle_window_visibility
 
-VK_MEDIA_NEXT_TRACK = 0xB0
-VK_MEDIA_PREV_TRACK = 0xB1
-VK_MEDIA_PLAY_PAUSE = 0xB3
+APPCOMMAND_MEDIA_NEXTTRACK = 11
+APPCOMMAND_MEDIA_PREVIOUSTRACK = 12
+APPCOMMAND_MEDIA_PLAY_PAUSE = 14
 
 
 def _icon_image():
@@ -48,15 +48,15 @@ def start_tray():
         Menu.SEPARATOR,
         MenuItem(
             "Играть / пауза",
-            lambda _icon, _item: send_media_key(VK_MEDIA_PLAY_PAUSE),
+            lambda _icon, _item: send_media_command(APPCOMMAND_MEDIA_PLAY_PAUSE),
         ),
         MenuItem(
             "Следующий",
-            lambda _icon, _item: send_media_key(VK_MEDIA_NEXT_TRACK),
+            lambda _icon, _item: send_media_command(APPCOMMAND_MEDIA_NEXTTRACK),
         ),
         MenuItem(
             "Предыдущий",
-            lambda _icon, _item: send_media_key(VK_MEDIA_PREV_TRACK),
+            lambda _icon, _item: send_media_command(APPCOMMAND_MEDIA_PREVIOUSTRACK),
         ),
         Menu.SEPARATOR,
         MenuItem("Выход", quit_app),

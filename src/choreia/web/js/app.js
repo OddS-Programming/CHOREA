@@ -3588,6 +3588,11 @@ el.npLyrics.addEventListener("click", (event) => {
 });
 
 document.addEventListener("keydown", (event) => {
+  if (event.ctrlKey && event.code === "KeyM") {
+    event.preventDefault();
+    setMiniMode(!document.body.classList.contains("mini"));
+    return;
+  }
   if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
   if (event.code === "Space") { event.preventDefault(); togglePlay(); }
   if (event.code === "ArrowRight") { event.preventDefault(); el.audio.currentTime += 5; }
@@ -3596,11 +3601,6 @@ document.addEventListener("keydown", (event) => {
   if (event.code === "KeyP") nextTrack(-1);
   if (event.code === "KeyM") { el.audio.muted = !el.audio.muted; setIcon(el.mute, el.audio.muted ? "mute" : "volume"); setIcon(el.npMute, el.audio.muted ? "mute" : "volume"); }
   if (event.code === "KeyL") toggleLyrics();
-  if (event.ctrlKey && event.code === "KeyM") {
-    event.preventDefault();
-    setMiniMode(!document.body.classList.contains("mini"));
-    return;
-  }
   if (event.code === "Escape") {
     if (document.body.classList.contains("mini")) {
       setMiniMode(false);
