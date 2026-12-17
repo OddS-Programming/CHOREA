@@ -98,6 +98,33 @@
 
 ## Скриншоты
 
+### Liquid Stage
+
+<table>
+<tr>
+  <td width="50%">
+    <img src="docs/screenshots/liquid-stage.jpg" alt="Liquid Stage — сцена">
+    <br><sub><b>Сцена.</b> Обложка, три строки синхронизированного текста, волна и док; палитра строится по обложке.</sub>
+  </td>
+  <td width="50%">
+    <img src="docs/screenshots/liquid-library.jpg" alt="Liquid Stage — библиотека">
+    <br><sub><b>Библиотека.</b> Вкладки «Треки», «Альбомы», «Папки», «Плейлисты» и «Интернет».</sub>
+  </td>
+</tr>
+<tr>
+  <td width="50%">
+    <img src="docs/screenshots/liquid-immersive.jpg" alt="Liquid Stage — без интерфейса">
+    <br><sub><b>Без интерфейса.</b> Клавиша <code>H</code> оставляет только сцену; клик или <code>Esc</code> возвращают управление.</sub>
+  </td>
+  <td width="50%">
+    <img src="docs/screenshots/liquid-lyrics.jpg" alt="Liquid Stage — полный текст">
+    <br><sub><b>Текст.</b> Все строки поверх сцены, подсветка текущей и переход по клику.</sub>
+  </td>
+</tr>
+</table>
+
+### Классический интерфейс
+
 <table>
 <tr>
   <td width="50%">
